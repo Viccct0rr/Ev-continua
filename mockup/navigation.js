@@ -1,4 +1,15 @@
 (function () {
+  const firstPathSegment = window.location.pathname.split('/').filter(Boolean)[0] || '';
+  const appRoot = window.location.hostname.toLowerCase().endsWith('.github.io') && firstPathSegment
+    ? `/${firstPathSegment}/`
+    : '/';
+  const appBase = new URL(appRoot, window.location.origin);
+
+  function appHref(path) {
+    const normalized = String(path || '').replace(/^(?:\.\.\/)+/, '').replace(/^\/+/, '');
+    return new URL(normalized, appBase).href;
+  }
+
   const routes = {
     dashboard: '../index.html',
     panel: '../index.html',
@@ -24,6 +35,7 @@
     local_shipping: '../panel_de_delivery/code.html',
     assessment: '../dashboard_del_vendedor/code.html',
     personalizar: '../personalizar_hamburguesa/code.html',
+    newProduct: '../gesti_n_de_inventario/code.html?newProduct=1',
     shopping_cart: '../carrito_y_confirmaci_n/code.html',
     agregar_al_carrito: '../carrito_y_confirmaci_n/code.html'
   };
@@ -69,7 +81,20 @@
   
 
   function routeFor(label) {
-    return routes[label.trim().toLowerCase().replace(/[.,]/g, '')];
+    const normalized = label.trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ');
+    const actions = {
+      'panel principal': routes.dashboard,
+      'ver reporte': routes.reports,
+      'reporte semanal': routes.reports,
+      'ver inventario completo': routes.inventory,
+      'gestionar inventario': routes.inventory,
+      'nuevo producto': routes.newProduct,
+      'abrir cocina': routes.kitchen,
+      'ver delivery': routes.delivery,
+      'nuevo pedido': routes.ventas,
+      'volver al inicio': routes.menu
+    };
+    return actions[normalized] || routes[normalized];
   }
 
   function feedback(message) {
@@ -102,7 +127,7 @@
   document.querySelectorAll('a[href="#"]').forEach((link) => {
     const icon = link.querySelector('[data-icon], .material-symbols-outlined');
     const destination = navigationTargets[icon ? icon.textContent.trim().toLowerCase() : ''] || routeFor(link.textContent);
-    if (destination) link.href = destination;
+    if (destination) link.href = appHref(destination);
   });
 
   document.querySelectorAll('nav a, nav button').forEach((item) => {
@@ -113,7 +138,7 @@
         item.classList.remove('bg-surface-container-highest', 'text-on-surface', 'font-bold', 'border-primary');
       }
       item.dataset.route = destination;
-      const targetPath = new URL(destination, window.location.href).pathname;
+      const targetPath = new URL(appHref(destination)).pathname;
       if (targetPath === currentPath) item.classList.add('bf-active');
     }
   });
@@ -219,7 +244,7 @@
     const iconName = icon ? icon.textContent.trim().toLowerCase() : '';
     let destination;
     if (button.dataset.route) destination = button.dataset.route;
-    if (!destination && routes[iconName] && iconName !== 'shopping_cart') destination = routes[iconName];
+    if (!destination && button.dataset.action) destination = routeFor(button.dataset.action);
     if (label.includes('new order') || label.includes('nuevo pedido')) destination = routes.ventas;
     if (label.includes('volver al menú') || label.includes('volver al menu') || label.includes('inicio')) destination = routes.menu;
     if (label.includes('personalizar')) destination = routes.personalizar;
@@ -232,7 +257,7 @@
       const target = isPersonalize && productId
         ? `${routes.personalizar}?product=${encodeURIComponent(productId)}`
         : destination;
-      window.location.href = target;
+      window.location.href = appHref(target);
     });
   });
 
@@ -258,26 +283,14 @@
   });
 
   document.querySelectorAll('button[aria-label="Storefront"]').forEach((button) => {
-    button.addEventListener('click', () => { window.location.href = routes.menu; });
+    button.addEventListener('click', () => { window.location.href = appHref(routes.menu); });
   });
 
   document.querySelectorAll('button').forEach((button) => {
     const icon = button.querySelector('.material-symbols-outlined')?.textContent.trim().toLowerCase();
     const label = button.textContent.trim().toLowerCase();
-    if (label === 'anterior' || label === 'siguiente') {
-      button.addEventListener('click', () => feedback(label === 'anterior' ? 'Página anterior' : 'Página siguiente'));
-    }
     if (icon === 'notifications') {
       button.addEventListener('click', () => feedback('No tienes notificaciones nuevas'));
-    }
-    if (icon === 'my_location') {
-      button.addEventListener('click', () => feedback('Centrando mapa en tu ubicación'));
-    }
-    if (icon === 'layers') {
-      button.addEventListener('click', () => feedback('Capas del mapa actualizadas'));
-    }
-    if (label.includes('contactar cliente')) {
-      button.addEventListener('click', () => feedback('Abriendo contacto del cliente'));
     }
   });
 
@@ -329,23 +342,4 @@
     });
   });
 
-  const deliverySearch = document.querySelector('input[placeholder="Buscar pedido o dirección..."]');
-  deliverySearch?.addEventListener('input', () => {
-    const query = deliverySearch.value.trim().toLowerCase();
-    deliverySearch.closest('div')?.parentElement?.parentElement?.querySelectorAll('.cursor-pointer').forEach((card) => {
-      setVisible(card, !query || card.textContent.toLowerCase().includes(query));
-    });
-  });
-
-  document.querySelectorAll('button').forEach((button) => {
-    const label = button.textContent.trim().toLowerCase();
-    if (!/^(todas|asignadas|en camino)/.test(label)) return;
-    button.addEventListener('click', () => {
-      const panel = button.closest('div.sticky')?.parentElement;
-      const status = label.startsWith('todas') ? '' : label.startsWith('asignadas') ? 'asignada' : 'en camino';
-      panel?.querySelectorAll('.cursor-pointer').forEach((card) => {
-        setVisible(card, !status || card.textContent.toLowerCase().includes(status));
-      });
-    });
-  });
 })();

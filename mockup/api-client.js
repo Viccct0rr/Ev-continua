@@ -2,6 +2,12 @@
   const API = window.location.hostname.endsWith('.github.io')
     ? 'https://burgerflow-ev-continua.onrender.com/api'
     : '/api';
+  const firstPathSegment = window.location.pathname.split('/').filter(Boolean)[0] || '';
+  const appRoot = window.location.hostname.toLowerCase().endsWith('.github.io') && firstPathSegment
+    ? `/${firstPathSegment}/`
+    : '/';
+  const appBase = new URL(appRoot, window.location.origin);
+  const appHref = (path) => new URL(String(path || '').replace(/^(?:\.\.\/)+/, '').replace(/^\/+/, ''), appBase).href;
   let currentUser = null;
   const money = (cents) => `Bs ${(Number(cents || 0) / 100).toFixed(2)}`;
   const extraPriceDeltas = new Map([
@@ -45,6 +51,21 @@
     node.timer = setTimeout(() => node.remove(), 3500);
   }
 
+  function showConnectionNotice() {
+    if ($('#burgerFlowConnectionNotice')) return;
+    const notice = element('section');
+    notice.id = 'burgerFlowConnectionNotice';
+    notice.setAttribute('role', 'alert');
+    notice.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:190;width:min(620px,calc(100vw - 32px));display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid #f0b8b8;border-radius:12px;color:#661018;background:#fff5f5;box-shadow:0 8px 24px rgba(33,33,33,.16);font:14px Inter,sans-serif;';
+    const message = element('span', '', 'No se pudo conectar con el servidor de BurgerFlow. Puedes reintentar cuando vuelva a estar disponible.');
+    const retry = element('button', '', 'Reintentar');
+    retry.type = 'button';
+    retry.style.cssText = 'flex:0 0 auto;padding:9px 12px;border:0;border-radius:8px;color:#fff;background:#af101a;font-weight:700;cursor:pointer;';
+    retry.addEventListener('click', () => window.location.reload());
+    notice.append(message, retry);
+    document.body.appendChild(notice);
+  }
+
   function request(path, options = {}) {
     const headers = new Headers(options.headers || {});
     if (options.body !== undefined) headers.set('Content-Type', 'application/json');
@@ -53,9 +74,15 @@
       headers,
       credentials: 'include',
       body: options.body === undefined ? undefined : JSON.stringify(options.body)
+    }).catch((networkError) => {
+      showConnectionNotice();
+      const error = new Error('El servidor de BurgerFlow no está disponible.');
+      error.cause = networkError;
+      throw error;
     }).then(async (response) => {
       const body = response.status === 204 ? null : await response.json().catch(() => null);
       if (!response.ok) {
+        if (response.status >= 500) showConnectionNotice();
         const error = new Error(body?.error || `Error HTTP ${response.status}`);
         error.status = response.status;
         if (response.status === 401) showLogin();
@@ -178,7 +205,7 @@
     button.addEventListener('click', async () => {
       try {
         await request('/auth/logout', { method: 'POST' });
-        location.href = '/index.html';
+        location.href = appHref('index.html');
       } catch (error) {
         toast(error.message, true);
       }
@@ -225,7 +252,7 @@
         cart.push({ productId: product.id, quantity, personalizations: choices });
         saveCart(cart);
         toast(`${product.name} agregado al carrito. El precio se verificará en el servidor.`);
-        setTimeout(() => { location.href = '../carrito_y_confirmaci_n/code.html'; }, 400);
+        setTimeout(() => { location.href = appHref('../carrito_y_confirmaci_n/code.html'); }, 400);
       }, { once: true });
     }).catch((error) => toast(error.message, true));
   }
@@ -244,7 +271,20 @@
       ]));
       const categoryKey = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .trim().toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      const categoryAliases = { acompanamientos: 'papas' };
+      const categoryAliases = { acompanamientos: 'papas', extras: 'hamburguesas' };
+      const availableCategories = new Set(products.map((product) => {
+        const normalizedCategory = categoryKey(product.category);
+        return categoryAliases[normalizedCategory] || normalizedCategory;
+      }));
+      $$('.category-button').forEach((button) => {
+        const category = button.dataset.category;
+        const supported = category === 'all' || availableCategories.has(categoryAliases[category] || category);
+        button.disabled = !supported;
+        button.setAttribute('aria-disabled', String(!supported));
+        button.title = supported ? '' : 'Todavía no hay productos en esta categoría.';
+        button.classList.toggle('opacity-50', !supported);
+        button.classList.toggle('cursor-not-allowed', !supported);
+      });
       grid.replaceChildren();
 
       for (const product of products) {
@@ -272,7 +312,7 @@
         customizeButton.type = 'button';
         if (card.dataset.category === 'hamburguesas') {
           customizeButton.addEventListener('click', () => {
-            location.href = `../personalizar_hamburguesa/code.html?product=${product.id}`;
+            location.href = appHref(`../personalizar_hamburguesa/code.html?product=${product.id}`);
           });
         } else {
           customizeButton.querySelector('[data-icon]')?.replaceChildren('add_shopping_cart');
@@ -285,7 +325,7 @@
             cart.push({ productId: product.id, quantity: 1, personalizations: [] });
             saveCart(cart);
             toast(`${product.name} agregado al carrito.`);
-            setTimeout(() => { location.href = '../carrito_y_confirmaci_n/code.html'; }, 400);
+            setTimeout(() => { location.href = appHref('../carrito_y_confirmaci_n/code.html'); }, 400);
           });
         }
         grid.appendChild(card);
@@ -478,14 +518,20 @@
       renderCart([...productMap.values()]);
     });
     request('/products').then(({ products }) => renderCart(products)).catch((error) => toast(error.message, true));
-    $('#closeOverlayBtn')?.addEventListener('click', () => { location.href = '../index.html'; });
-    $('#continueShoppingBtn')?.addEventListener('click', () => { location.href = '../men_de_clientes/code.html'; });
+    $('#closeOverlayBtn')?.addEventListener('click', () => { location.href = appHref('../index.html'); });
+    $('#continueShoppingBtn')?.addEventListener('click', () => { location.href = appHref('../men_de_clientes/code.html'); });
   }
 
   function inventoryPage() {
     const body = $('tbody');
     const addButton = $$('button').find((button) => button.textContent.includes('Agregar Producto'));
     if (!body || !addButton) return;
+    const pageSize = 10;
+    let inventoryItems = [];
+    let pageIndex = 0;
+    const inventorySearch = $('input[placeholder="Buscar productos..."]');
+    const previousButton = $$('button').find((button) => button.textContent.trim().toLowerCase() === 'anterior');
+    const nextButton = $$('button').find((button) => button.textContent.trim().toLowerCase() === 'siguiente');
 
     const showProductForm = () => {
       if ($('#inventoryForm')) return;
@@ -556,8 +602,14 @@
       return control;
     }
 
-    function renderInventory(items) {
+    function renderInventoryPage() {
       body.replaceChildren();
+      const query = inventorySearch?.value.trim().toLocaleLowerCase() || '';
+      const filteredItems = inventoryItems.filter((item) =>
+        `${item.name} ${item.category} ${item.unit} ${item.quantity}`.toLocaleLowerCase().includes(query));
+      pageIndex = Math.min(pageIndex, Math.max(0, Math.ceil(filteredItems.length / pageSize) - 1));
+      const start = pageIndex * pageSize;
+      const items = filteredItems.slice(start, start + pageSize);
       for (const item of items) {
         const row = element('tr', 'hover:bg-surface transition-colors');
         row.dataset.productId = String(item.id);
@@ -591,7 +643,19 @@
         body.appendChild(row);
       }
       const caption = body.closest('table')?.parentElement?.nextElementSibling?.querySelector('span');
-      setText(caption, `Mostrando ${items.length} productos activos`);
+      const firstItem = filteredItems.length ? start + 1 : 0;
+      const lastItem = Math.min(start + items.length, filteredItems.length);
+      setText(caption, query
+        ? `Mostrando ${firstItem}-${lastItem} de ${filteredItems.length} resultados`
+        : `Mostrando ${firstItem}-${lastItem} de ${inventoryItems.length} productos activos`);
+      if (previousButton) previousButton.disabled = pageIndex === 0;
+      if (nextButton) nextButton.disabled = start + pageSize >= filteredItems.length;
+    }
+
+    function renderInventory(items) {
+      inventoryItems = items;
+      pageIndex = 0;
+      renderInventoryPage();
     }
 
     async function loadInventory() {
@@ -600,6 +664,21 @@
     }
 
     addButton.addEventListener('click', showProductForm);
+    inventorySearch?.addEventListener('input', () => { pageIndex = 0; renderInventoryPage(); });
+    previousButton?.addEventListener('click', () => {
+      if (pageIndex === 0) return;
+      pageIndex -= 1;
+      renderInventoryPage();
+    });
+    nextButton?.addEventListener('click', () => {
+      if ((pageIndex + 1) * pageSize >= inventoryItems.length) return;
+      pageIndex += 1;
+      renderInventoryPage();
+    });
+    if (new URLSearchParams(location.search).get('newProduct') === '1') {
+      history.replaceState(null, '', location.pathname);
+      showProductForm();
+    }
     body.addEventListener('click', async (event) => {
       const button = event.target.closest('[data-inventory-action]');
       const row = button?.closest('tr[data-product-id]');
@@ -657,8 +736,22 @@
     const selected = new Map();
     let productCache = [];
     const paymentButtons = [...main.querySelectorAll('button')].filter((button) => /^(efectivo|tarjeta|app)$/i.test(button.textContent.trim()));
+    const serviceButtons = [...main.querySelectorAll('button')].filter((button) => /^(comer aquí|comer aqui|para llevar)$/i.test(button.textContent.trim()));
     let paymentMethod = 'cash';
-    const orderType = 'dine_in';
+    let orderType = 'dine_in';
+
+    function selectOrderType(type) {
+      orderType = type;
+      serviceButtons.forEach((button) => {
+        const selectedType = /para llevar/i.test(button.textContent) ? 'pickup' : 'dine_in';
+        const active = selectedType === type;
+        button.classList.toggle('bg-surface-container-lowest', active);
+        button.classList.toggle('text-on-surface', active);
+        button.classList.toggle('shadow-sm', active);
+        button.classList.toggle('text-on-surface-variant', !active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+    }
 
     function renderOrder() {
       orderList.replaceChildren();
@@ -710,6 +803,10 @@
       selected.set(id, Math.min(25, (selected.get(id) || 0) + 1));
       renderOrder();
     });
+    serviceButtons.forEach((button) => button.addEventListener('click', () => {
+      selectOrderType(/para llevar/i.test(button.textContent) ? 'pickup' : 'dine_in');
+    }));
+    selectOrderType(orderType);
     orderList.addEventListener('click', (event) => {
       const button = event.target.closest('button');
       const row = button?.closest('[data-product-id]');
@@ -817,12 +914,80 @@
     const actionButton = $('#deliveryAdvanceButton');
     const contactButton = [...document.querySelectorAll('button')].find((button) =>
       /contactar cliente/i.test(button.textContent));
+    const filterButtons = [...(cardsContainer.parentElement?.querySelectorAll('button') || [])]
+      .filter((button) => /^(todas|asignadas|en camino)/i.test(button.textContent.trim()));
+    filterButtons.forEach((button) => {
+      const label = button.textContent.trim().toLocaleLowerCase();
+      button.dataset.deliveryFilter = label.startsWith('asignadas') ? 'assigned' : label.startsWith('en camino') ? 'in_route' : 'all';
+    });
+    const deliverySearch = $('input[placeholder="Buscar pedido o dirección..."]');
+    let activeFilter = 'all';
+    let allOrders = [];
+    let loadingOrders = true;
     actionButton?.parentElement?.previousElementSibling?.remove();
     if (contactButton) {
       contactButton.disabled = true;
       contactButton.title = 'El contacto externo no está integrado.';
     }
     const statuses = { ready: 'Asignada', out_for_delivery: 'En camino' };
+    const normalizeDeliveryQuery = (value) => String(value || '').normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+
+    function setActiveFilter(filter) {
+      activeFilter = filter;
+      filterButtons.forEach((button) => {
+        const active = button.dataset.deliveryFilter === filter;
+        button.classList.toggle('bg-inverse-surface', active);
+        button.classList.toggle('text-on-primary', active);
+        button.classList.toggle('text-on-surface', !active);
+        button.classList.toggle('bg-surface', !active);
+        button.classList.toggle('border', !active);
+        button.classList.toggle('border-surface-variant', !active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      renderDeliveryCards();
+    }
+
+    function renderDeliveryCards() {
+      cardsContainer.replaceChildren();
+      const query = normalizeDeliveryQuery(deliverySearch?.value.trim());
+      const filteredOrders = allOrders.filter((order) => {
+        const matchesFilter = activeFilter === 'all' ||
+          (activeFilter === 'assigned' && order.status === 'ready') ||
+          (activeFilter === 'in_route' && order.status === 'out_for_delivery');
+        const searchableText = normalizeDeliveryQuery([
+          order.code, order.delivery?.name, order.delivery?.address, order.status
+        ].join(' '));
+        return matchesFilter && (!query || searchableText.includes(query));
+      });
+
+      for (const order of filteredOrders) {
+        const card = element('article', 'bg-surface rounded-xl shadow-[0_4px_12px_rgba(33,33,33,0.08)] border-l-4 border-primary p-4 cursor-pointer');
+        card.dataset.orderId = String(order.id);
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', `Ver entrega ${order.code}`);
+        card.appendChild(element('strong', 'text-primary block', order.code));
+        card.appendChild(element('span', 'block font-bold mt-1', order.delivery?.name || 'Cliente de demostración'));
+        card.appendChild(element('span', 'block text-sm mt-2', order.delivery?.address || 'Dirección no disponible'));
+        card.appendChild(element('span', 'inline-block mt-3 rounded-full px-3 py-1 bg-surface-container-high', statuses[order.status]));
+        card.addEventListener('click', () => selectOrder(order));
+        card.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          selectOrder(order);
+        });
+        cardsContainer.appendChild(card);
+      }
+      if (!filteredOrders.length) {
+        const emptyMessage = loadingOrders
+          ? 'Cargando entregas…'
+          : allOrders.length
+            ? 'No hay entregas que coincidan con este filtro.'
+            : 'No tienes entregas asignadas.';
+        cardsContainer.appendChild(element('p', 'text-tertiary', emptyMessage));
+      }
+    }
 
     function clearSelection() {
       selectedOrder.value = null;
@@ -832,6 +997,10 @@
       if (actionButton) {
         actionButton.disabled = true;
         actionButton.textContent = 'Selecciona una entrega';
+      }
+      if (contactButton) {
+        contactButton.disabled = true;
+        contactButton.title = 'Selecciona una entrega para habilitar la llamada.';
       }
     }
 
@@ -850,32 +1019,32 @@
         actionButton.disabled = false;
         actionButton.textContent = order.status === 'ready' ? 'Iniciar entrega' : 'Marcar como entregado';
       }
+      if (contactButton) {
+        const phone = order.delivery?.phone;
+        contactButton.disabled = !phone;
+        contactButton.title = phone ? 'Llamar al cliente de esta entrega.' : 'Esta entrega no tiene teléfono de contacto.';
+      }
     }
 
     clearSelection();
 
+    filterButtons.forEach((button) => button.addEventListener('click', () => {
+      setActiveFilter(button.dataset.deliveryFilter || 'all');
+    }));
+    deliverySearch?.addEventListener('input', renderDeliveryCards);
+    setActiveFilter('all');
+
     async function load() {
       const { orders } = await request('/orders/delivery');
-      cardsContainer.replaceChildren();
-      const filterButtons = [...(cardsContainer.parentElement?.querySelectorAll('button') || [])];
-      const totalButton = filterButtons.find((button) => /^Todas/.test(button.textContent.trim()));
-      const assignedButton = filterButtons.find((button) => /^Asignadas/.test(button.textContent.trim()));
-      const inRouteButton = filterButtons.find((button) => /^En camino/.test(button.textContent.trim()));
-      setText(totalButton, `Mis entregas (${orders.length})`);
+      const totalButton = filterButtons.find((button) => button.dataset.deliveryFilter === 'all');
+      const assignedButton = filterButtons.find((button) => button.dataset.deliveryFilter === 'assigned');
+      const inRouteButton = filterButtons.find((button) => button.dataset.deliveryFilter === 'in_route');
+      allOrders = orders;
+      loadingOrders = false;
+      setText(totalButton, `Todas (${orders.length})`);
       setText(assignedButton, `Asignadas (${orders.filter((order) => order.status === 'ready').length})`);
       setText(inRouteButton, `En camino (${orders.filter((order) => order.status === 'out_for_delivery').length})`);
-
-      for (const order of orders) {
-        const card = element('article', 'bg-surface rounded-xl shadow-[0_4px_12px_rgba(33,33,33,0.08)] border-l-4 border-primary p-4 cursor-pointer');
-        card.dataset.orderId = String(order.id);
-        card.appendChild(element('strong', 'text-primary block', order.code));
-        card.appendChild(element('span', 'block font-bold mt-1', order.delivery?.name || 'Cliente de demostración'));
-        card.appendChild(element('span', 'block text-sm mt-2', order.delivery?.address || 'Dirección no disponible'));
-        card.appendChild(element('span', 'inline-block mt-3 rounded-full px-3 py-1 bg-surface-container-high', statuses[order.status]));
-        card.addEventListener('click', () => selectOrder(order));
-        cardsContainer.appendChild(card);
-      }
-      if (!orders.length) cardsContainer.appendChild(element('p', 'text-tertiary', 'No tienes entregas asignadas.'));
+      renderDeliveryCards();
       if (selectedOrder.value) {
         const stillAssigned = orders.find((order) => order.id === selectedOrder.value.id);
         if (stillAssigned) selectOrder(stillAssigned);
@@ -895,11 +1064,110 @@
         toast(error.message, true);
       }
     });
-    load().catch((error) => toast(error.message, true));
+    contactButton?.addEventListener('click', () => {
+      const phone = selectedOrder.value?.delivery?.phone;
+      if (!phone) return toast('Selecciona una entrega que tenga teléfono de contacto.', true);
+      window.location.href = `tel:${phone.replace(/[^\d+]/g, '')}`;
+    });
+    load().catch((error) => {
+      loadingOrders = false;
+      cardsContainer.replaceChildren(element('p', 'text-error', 'No se pudieron cargar las entregas. Revisa la conexión con el servidor.'));
+      toast(error.message, true);
+    });
     setInterval(() => load().catch((error) => toast(error.message, true)), 15000);
   }
 
+  function csvCell(value) {
+    const safeValue = String(value ?? '').replace(/^[=+@-]/, "'$&");
+    return `"${safeValue.replace(/"/g, '""')}"`;
+  }
+
+  async function exportOrdersCsv() {
+    const { orders } = await request('/orders');
+    const rows = [
+      ['Pedido', 'Estado', 'Tipo', 'Total Bs', 'Fecha'],
+      ...orders.map((order) => [
+        order.code,
+        order.status,
+        order.type,
+        (Number(order.totalCents || 0) / 100).toFixed(2),
+        order.createdAt ? new Date(order.createdAt).toISOString() : ''
+      ])
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(';')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const download = element('a');
+    download.href = url;
+    download.download = `burgerflow-pedidos-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(download);
+    download.click();
+    download.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Reporte de pedidos descargado.');
+  }
+
+  async function showOrderHistory() {
+    if ($('#burgerFlowOrdersOverlay')) return;
+    const overlay = element('div');
+    overlay.id = 'burgerFlowOrdersOverlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:180;display:grid;place-items:center;padding:16px;background:rgba(20,20,20,.58);';
+    const panel = element('section');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'burgerFlowOrdersTitle');
+    panel.style.cssText = 'width:min(100%,720px);max-height:min(82vh,760px);overflow:auto;border-radius:16px;padding:20px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:Inter,sans-serif;';
+    const header = element('div');
+    header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;';
+    const title = element('h2', '', 'Pedidos registrados');
+    title.id = 'burgerFlowOrdersTitle';
+    title.style.cssText = 'margin:0;font:700 21px Montserrat,sans-serif;color:#1a1c1c;';
+    const close = element('button', '', 'Cerrar');
+    close.type = 'button';
+    close.style.cssText = 'padding:9px 12px;border:1px solid #ddd;border-radius:8px;background:#fff;cursor:pointer;';
+    function dismissDialog() {
+      overlay.remove();
+      document.removeEventListener('keydown', closeOnEscape);
+    }
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') dismissDialog();
+    }
+    close.addEventListener('click', dismissDialog);
+    header.append(title, close);
+    const list = element('div');
+    list.setAttribute('aria-live', 'polite');
+    list.textContent = 'Cargando pedidos…';
+    panel.append(header, list);
+    overlay.appendChild(panel);
+    overlay.addEventListener('click', (event) => { if (event.target === overlay) dismissDialog(); });
+    document.addEventListener('keydown', closeOnEscape);
+    document.body.appendChild(overlay);
+    try {
+      const { orders } = await request('/orders');
+      list.replaceChildren();
+      if (!orders.length) {
+        list.appendChild(element('p', 'text-tertiary', 'Todavía no hay pedidos registrados.'));
+        return;
+      }
+      for (const order of orders) {
+        const row = element('article');
+        row.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid #e5e5e5;';
+        row.append(
+          element('strong', '', `#${order.code}`),
+          element('span', '', `${order.status} · ${order.type}`),
+          element('strong', '', money(order.totalCents))
+        );
+        list.appendChild(row);
+      }
+    } catch (error) {
+      list.replaceChildren(element('p', 'text-error', error.message));
+    }
+  }
+
   function dashboardPage() {
+    const viewAllButton = $$('button').find((button) => button.dataset.action === 'Todos los pedidos');
+    const exportButton = $$('button').find((button) => button.dataset.action === 'Exportar reporte');
+    viewAllButton?.addEventListener('click', () => showOrderHistory());
+    exportButton?.addEventListener('click', () => exportOrdersCsv().catch((error) => toast(error.message, true)));
     request('/dashboard').then(({ metrics }) => {
       const cards = $$('.metric');
       for (const card of cards) {

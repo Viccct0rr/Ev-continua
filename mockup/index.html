@@ -36,6 +36,7 @@
     .topbar { height:76px; display:flex; align-items:center; justify-content:space-between; padding:0 32px; background:var(--white); border-bottom:1px solid var(--line); }
     .mobile-menu { display:none; color:var(--ink); background:transparent; }
     .search { position:relative; width:min(360px, 44vw); }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
     .search .material-symbols-outlined { position:absolute; top:11px; left:12px; color:#8b8584; }
     .search input { width:100%; height:42px; padding:0 14px 0 42px; border:1px solid var(--line); border-radius:9px; outline:none; background:#f7f7f7; }
     .search input:focus { border-color:var(--red); background:#fff; }
@@ -118,7 +119,7 @@
       <div class="brand"><div class="brand-mark"><span class="material-symbols-outlined">restaurant</span></div><div><h1>BurgerFlow</h1><small>Downtown Branch</small></div></div>
       <button class="new-order" data-action="Nuevo pedido" data-route="panel_de_cajero_pos/code.html"><span class="material-symbols-outlined">add</span>Nuevo pedido</button>
       <nav class="nav" aria-label="Navegación principal">
-        <button class="active" data-label="Panel principal"><span class="material-symbols-outlined">dashboard</span>Panel principal</button>
+        <button class="active" data-label="Panel principal" data-route="index.html"><span class="material-symbols-outlined">dashboard</span>Panel principal</button>
         <button data-label="Ventas" data-route="panel_de_cajero_pos/code.html"><span class="material-symbols-outlined">payments</span>Ventas</button>
         <button data-label="Pedidos" data-route="carrito_y_confirmaci_n/code.html"><span class="material-symbols-outlined">receipt_long</span>Pedidos</button>
         <button data-label="Inventario" data-route="gesti_n_de_inventario/code.html"><span class="material-symbols-outlined">inventory_2</span>Inventario</button>
@@ -130,7 +131,7 @@
       <div class="sidebar-footer"><div class="user"><div class="avatar">VV</div><div><strong>Victor Vargas</strong><br><span>Administrador</span></div></div></div>
     </aside>
     <div class="main">
-      <header class="topbar"><div style="display:flex;align-items:center;min-width:0"><button class="mobile-menu" id="menuButton" aria-label="Abrir menú"><span class="material-symbols-outlined">menu</span></button><label class="search"><span class="material-symbols-outlined">search</span><input id="searchInput" type="search" placeholder="Buscar pedidos o productos" aria-label="Buscar pedidos o productos"></label></div><div class="top-actions"><button class="icon-button" data-action="Notificaciones" aria-label="Notificaciones"><span class="material-symbols-outlined">notifications</span><i class="notification"></i></button><span class="profile-name" style="font-size:13px;font-weight:600">Victor Vargas</span><div class="avatar">VV</div></div></header>
+      <header class="topbar"><div style="display:flex;align-items:center;min-width:0"><button class="mobile-menu" id="menuButton" aria-label="Abrir menú"><span class="material-symbols-outlined">menu</span></button><label class="search"><span class="material-symbols-outlined">search</span><input id="searchInput" type="search" placeholder="Buscar pedidos o productos" aria-label="Buscar pedidos o productos"></label><span id="searchStatus" class="sr-only" role="status" aria-live="polite"></span></div><div class="top-actions"><button class="icon-button" data-action="Notificaciones" aria-label="Notificaciones"><span class="material-symbols-outlined">notifications</span><i class="notification"></i></button><span class="profile-name" style="font-size:13px;font-weight:600">Victor Vargas</span><div class="avatar">VV</div></div></header>
       <main class="content">
         <section class="welcome"><div><p class="eyebrow" id="currentDateLabel"></p><h2>Buenas tardes, Victor</h2><p>Esto es lo que está pasando en tu restaurante hoy.</p></div><div class="date"><span class="material-symbols-outlined" style="font-size:17px;margin-right:6px">calendar_today</span><span id="currentDateValue"></span></div></section>
         <section aria-label="Interfaces por rol">
@@ -167,13 +168,25 @@
     const toast = document.getElementById('toast');
     let toastTimer;
     function showToast(message) { toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2200); }
-    const actionRoutes = { 'nuevo producto':'gesti_n_de_inventario/code.html', 'gestionar inventario':'gesti_n_de_inventario/code.html', 'inventario':'gesti_n_de_inventario/code.html', 'abrir cocina':'monitor_de_cocina_kds/code.html', 'ver delivery':'panel_de_delivery/code.html', 'todos los pedidos':'carrito_y_confirmaci_n/code.html' };
-    document.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => { const route = button.dataset.route || actionRoutes[button.dataset.action.toLowerCase()]; if (route) window.location.href = route; else showToast(`${button.dataset.action}: sigue siendo una función de demostración`); }));
-    document.querySelectorAll('.role-card').forEach((button) => button.addEventListener('click', () => { window.location.href = button.dataset.route; }));
-    document.querySelectorAll('.nav button').forEach((button) => button.addEventListener('click', () => { if (button.dataset.route) { window.location.href = button.dataset.route; return; } document.querySelector('.nav button.active').classList.remove('active'); button.classList.add('active'); showToast(`Sección: ${button.dataset.label}`); document.getElementById('sidebar').classList.remove('open'); }));
     document.getElementById('menuButton').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('open'));
-    document.getElementById('searchInput').addEventListener('input', (event) => { if (event.target.value.length > 2) showToast(`Buscando “${event.target.value}”`); });
+    const searchInput = document.getElementById('searchInput');
+    const searchStatus = document.getElementById('searchStatus');
+    const normalizeSearchText = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+    const applyDashboardSearch = () => {
+      const query = normalizeSearchText(searchInput.value.trim());
+      let visibleCount = 0;
+      const searchableRows = document.querySelectorAll('.orders .order, .progress-row');
+      searchableRows.forEach((row) => {
+        const visible = !query || normalizeSearchText(row.textContent).includes(query);
+        row.hidden = !visible;
+        if (visible) visibleCount += 1;
+      });
+      searchStatus.textContent = query ? `${visibleCount} resultados visibles` : '';
+    };
+    searchInput.addEventListener('input', applyDashboardSearch);
+    new MutationObserver(applyDashboardSearch).observe(document.querySelector('.content'), { childList: true, subtree: true });
   </script>
-  <script src="api-client.js"></script>
+  <script src="navigation.js?v=5"></script>
+  <script src="api-client.js?v=5"></script>
 </body>
 </html>
