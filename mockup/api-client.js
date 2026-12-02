@@ -1,5 +1,7 @@
 (function () {
-  const API = '/api';
+  const API = window.location.hostname.endsWith('.github.io')
+    ? 'https://burgerflow-ev-continua.onrender.com/api'
+    : '/api';
   let currentUser = null;
   const money = (cents) => `Bs ${(Number(cents || 0) / 100).toFixed(2)}`;
   const extraPriceDeltas = new Map([
@@ -49,7 +51,7 @@
     return fetch(`${API}${path}`, {
       ...options,
       headers,
-      credentials: 'same-origin',
+      credentials: 'include',
       body: options.body === undefined ? undefined : JSON.stringify(options.body)
     }).then(async (response) => {
       const body = response.status === 204 ? null : await response.json().catch(() => null);

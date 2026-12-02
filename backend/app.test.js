@@ -466,3 +466,41 @@ test('cross-origin state-changing requests are rejected', async (t) => {
     .send({ email: 'admin@burgerflow.local', password: DEMO_PASSWORD })
     .expect(403);
 });
+
+test('configured GitHub Pages origin can use credentialed CORS and partitioned sessions', async (t) => {
+  const db = initializeDatabase(new Database(':memory:'), DEMO_PASSWORD);
+  t.after(() => db.close());
+  const frontendOrigin = 'https://viccct0rr.github.io';
+  const app = createApp({
+    db,
+    frontendOrigin,
+    testMode: true,
+    sessionSecret: 'test-secret-that-is-long-enough'
+  });
+  app.set('trust proxy', 1);
+
+  const preflight = await request(app).options('/api/auth/login')
+    .set('Origin', frontendOrigin)
+    .set('Access-Control-Request-Method', 'POST')
+    .set('Access-Control-Request-Headers', 'content-type')
+    .expect(204);
+  assert.equal(preflight.headers['access-control-allow-origin'], frontendOrigin);
+  assert.equal(preflight.headers['access-control-allow-credentials'], 'true');
+
+  const loginResponse = await request(app).post('/api/auth/login')
+    .set('Origin', frontendOrigin)
+    .set('X-Forwarded-Proto', 'https')
+    .send({ email: 'admin@burgerflow.local', password: DEMO_PASSWORD })
+    .expect(200);
+  const sessionCookie = loginResponse.headers['set-cookie'][0];
+  assert.match(sessionCookie, /SameSite=None/i);
+  assert.match(sessionCookie, /Secure/i);
+  assert.match(sessionCookie, /Partitioned/i);
+
+  const session = await request(app).get('/api/auth/me')
+    .set('Origin', frontendOrigin)
+    .set('X-Forwarded-Proto', 'https')
+    .set('Cookie', sessionCookie.split(';')[0])
+    .expect(200);
+  assert.equal(session.body.user.role, 'admin');
+});

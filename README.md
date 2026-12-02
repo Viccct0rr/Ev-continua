@@ -151,5 +151,6 @@ La suite automatizada cubre autenticación y permisos, CRUD de productos, persis
 - La actualización de cocina y delivery consulta cada 15 segundos; no hay WebSocket.
 - No es una configuración de producción: hace falta HTTPS, secretos gestionados, respaldos, política de retención/privacidad, observabilidad y revisión de seguridad operativa.
 - GitHub Pages solo sirve la parte estática y no ejecuta Node ni SQLite. Para usar CRUD, el backend debe ejecutarse en una máquina/servicio Node con almacenamiento persistente; frontend y API deben compartir origen o configurarse con CORS/CSRF seguros antes de separarlos.
+- El workflow de Pages publica la interfaz de `mockup/`; cuando se usa desde `viccct0rr.github.io`, esta apunta al API configurado para Render. `render.yaml` restringe CORS al origen de Pages y habilita cookies de sesión seguras para esa conexión. Para que el sitio público guarde pedidos en Supabase, el servicio de Render debe estar desplegado y tener `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SECRET_KEY` configuradas en su dashboard; nunca publiques esos secretos en Pages ni en Git.
 
 El análisis académico actualizado está en [`docs/analisis-entidad-crud-seguridad.md`](docs/analisis-entidad-crud-seguridad.md).

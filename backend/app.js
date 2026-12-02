@@ -26,33 +26,65 @@ function createApp({
   supabaseMode = false,
   supabaseClientFactory = createSupabaseClient,
   testMode = false,
-  sessionSecret = process.env.SESSION_SECRET
+  sessionSecret = process.env.SESSION_SECRET,
+  frontendOrigin = process.env.FRONTEND_ORIGIN
 } = {}) {
   if (!db) throw new Error('createApp requiere una conexión SQLite.');
   if (!sessionSecret && process.env.NODE_ENV === 'production') {
     throw new Error('SESSION_SECRET es obligatorio en producción.');
+  }
+  if (frontendOrigin) {
+    let parsedOrigin;
+    try {
+      parsedOrigin = new URL(frontendOrigin);
+    } catch {
+      throw new Error('FRONTEND_ORIGIN debe ser un origen HTTPS válido.');
+    }
+    if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== frontendOrigin) {
+      throw new Error('FRONTEND_ORIGIN debe ser un origen HTTPS sin ruta.');
+    }
   }
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(express.json({ limit: '32kb', strict: true }));
+  app.use('/api', (req, res, next) => {
+    const origin = req.get('origin');
+    if (frontendOrigin && origin === frontendOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', frontendOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.vary('Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      if (!frontendOrigin || origin !== frontendOrigin) {
+        return res.status(403).json({ error: 'Origen no permitido.' });
+      }
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Max-Age', '600');
+      return res.status(204).end();
+    }
+    next();
+  });
   app.use((req, res, next) => {
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  const sessionCookieOptions = {
+    httpOnly: true,
+    sameSite: frontendOrigin ? 'none' : 'strict',
+    secure: process.env.NODE_ENV === 'production' || Boolean(frontendOrigin),
+    maxAge: 8 * 60 * 60 * 1000,
+    ...(frontendOrigin ? { partitioned: true } : {})
+  };
   app.use(session({
     name: 'burgerflow.sid',
     secret: sessionSecret || crypto.randomBytes(32).toString('hex'),
     store: sessionStore || new SQLiteSessionStore(db),
     resave: false,
     saveUninitialized: false,
-    cookie: {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 8 * 60 * 60 * 1000
-    }
+    cookie: sessionCookieOptions
   }));
   app.use('/api', rejectCrossOrigin);
   const supabaseFactory = supabaseMode ? supabaseClientFactory : null;
@@ -110,7 +142,8 @@ function createApp({
     if (!origin) return next();
     try {
       const requestOrigin = `${req.protocol}://${req.get('host')}`;
-      if (new URL(origin).origin !== requestOrigin) {
+      const requestOriginValue = new URL(origin).origin;
+      if (requestOriginValue !== requestOrigin && requestOriginValue !== frontendOrigin) {
         return res.status(403).json({ error: 'Origen no permitido.' });
       }
     } catch {
@@ -293,7 +326,8 @@ function createApp({
   app.post('/api/auth/logout', requireAuth, (req, res, next) => {
     req.session.destroy((error) => {
       if (error) return next(error);
-      res.clearCookie('burgerflow.sid', { httpOnly: true, sameSite: 'strict' });
+      const { maxAge, ...clearCookieOptions } = sessionCookieOptions;
+      res.clearCookie('burgerflow.sid', clearCookieOptions);
       res.status(204).end();
     });
   });
