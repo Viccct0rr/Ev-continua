@@ -10,13 +10,147 @@
     return new URL(normalized, appBase).href;
   }
 
+  function addNotifications(button) {
+    let panel;
+    let closePanel = () => {};
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-expanded', 'false');
+
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (panel) {
+        closePanel();
+        return;
+      }
+
+      const createNode = (tag, text) => {
+        const node = document.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        return node;
+      };
+      panel = createNode('section');
+      panel.id = 'burgerFlowNotifications';
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-modal', 'false');
+      panel.setAttribute('aria-labelledby', 'burgerFlowNotificationsTitle');
+      panel.style.cssText = 'position:fixed;top:68px;right:16px;z-index:180;width:min(380px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;padding:18px;border:1px solid #e2e2e2;border-radius:12px;background:#fff;color:#1a1c1c;box-shadow:0 12px 32px rgba(0,0,0,.2);font:14px Inter,sans-serif;';
+
+      const header = createNode('div');
+      header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;';
+      const title = createNode('h2', 'Notificaciones');
+      title.id = 'burgerFlowNotificationsTitle';
+      title.style.cssText = 'margin:0;font:700 18px Montserrat,sans-serif;';
+      const closeButton = createNode('button', 'Cerrar');
+      closeButton.type = 'button';
+      closeButton.style.cssText = 'padding:7px 10px;border:1px solid #ddd;border-radius:7px;background:#fff;cursor:pointer;';
+      const content = createNode('div');
+      content.setAttribute('role', 'status');
+      content.setAttribute('aria-live', 'polite');
+      const footer = createNode('div');
+      footer.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid #eee;';
+      const ordersLink = createNode('a', 'Ver todos los pedidos');
+      ordersLink.href = appHref(routes.orders);
+      ordersLink.style.cssText = 'color:#af101a;font-weight:700;text-decoration:none;';
+      footer.appendChild(ordersLink);
+      header.append(title, closeButton);
+      panel.append(header, content, footer);
+      document.body.appendChild(panel);
+      button.setAttribute('aria-expanded', 'true');
+
+      const onOutsideClick = (outsideEvent) => {
+        if (!panel.contains(outsideEvent.target) && outsideEvent.target !== button) closePanel();
+      };
+      const onEscape = (keyEvent) => {
+        if (keyEvent.key === 'Escape') closePanel();
+      };
+      closePanel = () => {
+        panel?.remove();
+        panel = null;
+        button.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('click', onOutsideClick);
+        document.removeEventListener('keydown', onEscape);
+        button.focus();
+      };
+      closeButton.addEventListener('click', closePanel);
+      document.addEventListener('click', onOutsideClick);
+      document.addEventListener('keydown', onEscape);
+
+      async function loadActivity() {
+        content.replaceChildren(createNode('p', 'Cargando actividad reciente…'));
+        const api = window.BurgerFlowAPI;
+        if (!api?.loadOrders) {
+          content.replaceChildren(createNode('p', 'No está disponible el servicio de notificaciones.'));
+          return;
+        }
+
+        try {
+          const { orders } = await api.loadOrders();
+          if (!panel) return;
+          content.replaceChildren();
+          const recentOrders = Array.isArray(orders) ? orders.slice(0, 5) : [];
+          if (!recentOrders.length) {
+            content.appendChild(createNode('p', 'No hay actividad reciente de pedidos.'));
+            return;
+          }
+
+          const statusLabels = {
+            pending: 'Pendiente',
+            preparing: 'En preparación',
+            ready: 'Listo',
+            out_for_delivery: 'En camino',
+            delivered: 'Entregado',
+            cancelled: 'Cancelado'
+          };
+          for (const order of recentOrders) {
+            const item = createNode('article');
+            item.style.cssText = 'display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #eee;';
+            const details = createNode('div');
+            const code = createNode('strong', `Pedido #${order.code}`);
+            const timestamp = order.createdAt ? new Date(order.createdAt) : null;
+            const date = timestamp && !Number.isNaN(timestamp.getTime())
+              ? new Intl.DateTimeFormat('es-BO', { dateStyle: 'short', timeStyle: 'short' }).format(timestamp)
+              : '';
+            const detail = createNode('div', date);
+            detail.style.cssText = 'margin-top:4px;color:#6b6665;font-size:12px;';
+            const status = createNode('span', statusLabels[order.status] || order.status);
+            status.style.cssText = 'align-self:flex-start;padding:5px 8px;border-radius:999px;background:#f5f5f5;font-size:12px;';
+            details.append(code, detail);
+            item.append(details, status);
+            content.appendChild(item);
+          }
+        } catch (error) {
+          if (!panel) return;
+          content.replaceChildren(createNode('p', error.status === 401 || !api.user
+            ? 'Inicia sesión para consultar la actividad de pedidos.'
+            : `No se pudieron cargar las notificaciones: ${error.message}`));
+          if (error.status === 401 || !api.user) {
+            const loginButton = createNode('button', 'Iniciar sesión');
+            loginButton.type = 'button';
+            loginButton.style.cssText = 'padding:9px 12px;border:0;border-radius:8px;color:#fff;background:#af101a;font-weight:700;cursor:pointer;';
+            loginButton.addEventListener('click', () => api.showLogin());
+            content.appendChild(loginButton);
+            return;
+          }
+          const retryButton = createNode('button', 'Reintentar');
+          retryButton.type = 'button';
+          retryButton.style.cssText = 'padding:9px 12px;border:0;border-radius:8px;color:#fff;background:#af101a;font-weight:700;cursor:pointer;';
+          retryButton.addEventListener('click', () => loadActivity());
+          content.appendChild(retryButton);
+        }
+      }
+
+      loadActivity();
+    });
+  }
+
   const routes = {
     dashboard: '../index.html',
     panel: '../index.html',
     ventas: '../panel_de_cajero_pos/code.html',
     sales: '../panel_de_cajero_pos/code.html',
-    pedidos: '../carrito_y_confirmaci_n/code.html',
-    orders: '../carrito_y_confirmaci_n/code.html',
+    pedidos: '../pedidos.html',
+    orders: '../pedidos.html',
     inventario: '../gesti_n_de_inventario/code.html',
     inventory: '../gesti_n_de_inventario/code.html',
     menú: '../men_de_clientes/code.html',
@@ -29,7 +163,7 @@
     settings: '../dashboard_del_vendedor/code.html',
     configuración: '../dashboard_del_vendedor/code.html',
     payments: '../panel_de_cajero_pos/code.html',
-    receipt_long: '../carrito_y_confirmaci_n/code.html',
+    receipt_long: '../pedidos.html',
     inventory_2: '../gesti_n_de_inventario/code.html',
     restaurant_menu: '../men_de_clientes/code.html',
     local_shipping: '../panel_de_delivery/code.html',
@@ -51,7 +185,7 @@
       <nav aria-label="Navegación principal">
         <a href="../index.html"><span class="material-symbols-outlined">dashboard</span>Panel principal</a>
         <a href="../panel_de_cajero_pos/code.html"><span class="material-symbols-outlined">payments</span>Ventas</a>
-        <a href="../carrito_y_confirmaci_n/code.html"><span class="material-symbols-outlined">receipt_long</span>Pedidos</a>
+        <a href="../pedidos.html"><span class="material-symbols-outlined">receipt_long</span>Pedidos</a>
         <a href="../gesti_n_de_inventario/code.html"><span class="material-symbols-outlined">inventory_2</span>Inventario</a>
         <a href="../men_de_clientes/code.html"><span class="material-symbols-outlined">restaurant_menu</span>Menú</a>
         <a href="../monitor_de_cocina_kds/code.html"><span class="material-symbols-outlined">kitchen</span>Cocina</a>
@@ -84,6 +218,8 @@
     const normalized = label.trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ');
     const actions = {
       'panel principal': routes.dashboard,
+      'pedidos': routes.orders,
+      'todos los pedidos': routes.orders,
       'ver reporte': routes.reports,
       'reporte semanal': routes.reports,
       'ver inventario completo': routes.inventory,
@@ -118,7 +254,7 @@
   const currentPath = window.location.pathname;
   const navigationTargets = {
     dashboard: '../index.html', payments: '../panel_de_cajero_pos/code.html',
-    receipt_long: '../carrito_y_confirmaci_n/code.html', inventory_2: '../gesti_n_de_inventario/code.html',
+    receipt_long: '../pedidos.html', inventory_2: '../gesti_n_de_inventario/code.html',
     restaurant_menu: '../men_de_clientes/code.html', kitchen: '../monitor_de_cocina_kds/code.html',
     local_shipping: '../panel_de_delivery/code.html', assessment: '../dashboard_del_vendedor/code.html',
     settings: '../dashboard_del_vendedor/code.html'
@@ -186,7 +322,7 @@
     :root { color-scheme: light; }
     body { color:#1a1c1c; background:#f9f9f9; }
     .text-tertiary, .text-on-surface-variant { color:#575757 !important; }
-    .text-surface-variant { color:#e2e2e2 !important; }
+    .text-surface-variant { color:#575757 !important; }
     nav.bg-inverse-surface .text-surface-variant,
     nav.bg-inverse-surface a,
     nav.bg-inverse-surface button { color:#f1f1f1 !important; }
@@ -207,6 +343,7 @@
     .bg-error-container { background-color:#ffdad6 !important; }
     .border-surface-variant { border-color:#e2e2e2 !important; }
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #7a2800 !important; outline-offset:2px; }
+    [role="button"]:focus-visible { outline:3px solid #7a2800 !important; outline-offset:3px; }
     .bf-active { color:#ffffff !important; background:#4a4d4d !important; border-left-color:#d32f2f !important; font-weight:700 !important; }
     .bf-active .material-symbols-outlined { color:#ffb3ac !important; }
     .bf-standard-sidebar { padding:24px 16px !important; }
@@ -288,10 +425,7 @@
 
   document.querySelectorAll('button').forEach((button) => {
     const icon = button.querySelector('.material-symbols-outlined')?.textContent.trim().toLowerCase();
-    const label = button.textContent.trim().toLowerCase();
-    if (icon === 'notifications') {
-      button.addEventListener('click', () => feedback('No tienes notificaciones nuevas'));
-    }
+    if (icon === 'notifications') addNotifications(button);
   });
 
   document.querySelectorAll('[data-age-minutes]').forEach((card) => {
@@ -300,46 +434,5 @@
     }
   });
 
-  const posSearch = document.querySelector('input[placeholder="Buscar producto, código..."]');
-  const posSection = posSearch?.closest('main')?.querySelector('section');
-  const posProducts = posSection ? [...posSection.querySelectorAll('.group')] : [];
-  const orderSection = posSearch?.closest('main') ? [...posSearch.closest('main').querySelectorAll('section')].find((section) => section.textContent.includes('Orden Actual')) : null;
-  posSearch?.addEventListener('input', () => {
-    const query = posSearch.value.trim().toLowerCase();
-    posProducts.forEach((product) => {
-      setVisible(product, !query || product.textContent.toLowerCase().includes(query));
-    });
-  });
-
-  posSection?.querySelectorAll('button').forEach((categoryButton) => {
-    categoryButton.addEventListener('click', () => {
-      const category = categoryButton.textContent.toLowerCase();
-      posSection.querySelectorAll('button').forEach((item) => item.classList.remove('bg-inverse-surface', 'text-on-primary'));
-      categoryButton.classList.add('bg-inverse-surface', 'text-on-primary');
-      posProducts.forEach((product) => {
-        const text = product.textContent.toLowerCase();
-        const match = category.includes('hamburg') ? /burger|chicken/.test(text) : category.includes('acompa') ? /papas|fries/.test(text) : category.includes('bebida') ? /drink|shake|coke/.test(text) : category.includes('postre') ? /postre|dessert|cake/.test(text) : true;
-        setVisible(product, match);
-      });
-    });
-  });
-
-  document.querySelectorAll('button').forEach((button) => {
-    const label = button.textContent.trim().toLowerCase();
-    if (/\b(efectivo|tarjeta|app)\b/.test(label)) {
-      button.addEventListener('click', () => {
-        button.parentElement?.querySelectorAll('button').forEach((item) => item.classList.remove('border-primary', 'text-primary'));
-        button.classList.add('border-primary', 'text-primary');
-      });
-    }
-  });
-
-  const inventorySearch = document.querySelector('input[placeholder="Buscar productos..."]');
-  inventorySearch?.addEventListener('input', () => {
-    const query = inventorySearch.value.trim().toLowerCase();
-    inventorySearch.closest('main')?.querySelectorAll('tbody tr').forEach((row) => {
-      setVisible(row, !query || row.textContent.toLowerCase().includes(query));
-    });
-  });
-
+  window.BurgerFlowNavigation = Object.freeze({ appHref, routeFor });
 })();

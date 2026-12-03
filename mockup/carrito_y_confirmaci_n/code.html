@@ -161,7 +161,7 @@
 </div>
 </div>
 <!-- Remove action on hover -->
-<button class="absolute top-sm right-sm text-tertiary opacity-0 group-hover:opacity-100 transition-opacity hover:text-error">
+<button type="button" data-cart-action="remove" aria-label="Quitar producto del carrito" title="Quitar producto del carrito" class="absolute top-sm right-sm text-tertiary opacity-100 transition-opacity hover:text-error">
 <span class="material-symbols-outlined">delete</span>
 </button>
 </div>
@@ -186,7 +186,7 @@
 </button>
 </div>
 </div>
-<button class="absolute top-sm right-sm text-tertiary opacity-0 group-hover:opacity-100 transition-opacity hover:text-error">
+<button type="button" data-cart-action="remove" aria-label="Quitar producto del carrito" title="Quitar producto del carrito" class="absolute top-sm right-sm text-tertiary opacity-100 transition-opacity hover:text-error">
 <span class="material-symbols-outlined">delete</span>
 </button>
 </div>
@@ -234,8 +234,10 @@
 <span class="">Bs 21.02</span>
 </div>
 <label class="flex flex-col gap-xs font-label-md text-label-md text-on-surface-variant">Método de pago<select id="paymentMethod" required class="w-full border-2 border-surface-variant rounded-lg p-sm bg-surface-container-lowest"><option value="">Selecciona un método</option><option value="Efectivo">Efectivo</option><option value="Tarjeta">Tarjeta</option><option value="QR">QR</option></select></label>
-<button class="mt-sm w-full bg-primary-container text-on-primary font-label-lg text-label-lg h-14 rounded-lg soft-float hover-soft-float transition-all active:scale-95 flex items-center justify-center gap-2" id="confirmOrderBtn">
-<span class="">Ir a Pagar</span>
+<p class="text-xs text-on-surface-variant" id="checkoutPaymentNote">Modo demostración: el método seleccionado se registra en el pedido, pero no se realiza un cobro con tarjeta o QR.</p>
+<p class="text-sm text-on-surface-variant" id="checkoutFeedback" role="status" aria-live="polite"></p>
+<button type="button" class="mt-sm w-full bg-primary-container text-on-primary font-label-lg text-label-lg h-14 rounded-lg soft-float hover-soft-float transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed" id="confirmOrderBtn">
+<span class="">Confirmar pedido</span>
 <span class="material-symbols-outlined">arrow_forward</span>
 </button>
 </div>
@@ -257,7 +259,7 @@
 <span class="text-tertiary">Estado:</span>
 <span class="text-secondary-container font-bold flex items-center gap-1">
 <span class="material-symbols-outlined text-sm">skillet</span>
-                        Enviado a Cocina
+                        Pendiente de preparación
                     </span>
 </div>
 <div class="flex justify-between font-label-md text-label-md">
@@ -277,6 +279,6 @@
             </button>
 </div>
 </div>
-<script src="../navigation.js?v=5"></script>
-<script src="../api-client.js?v=5"></script>
+<script src="../navigation.js?v=7"></script>
+<script src="../api-client.js?v=7"></script>
 </body></html>

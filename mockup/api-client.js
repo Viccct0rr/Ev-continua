@@ -349,6 +349,13 @@
     let orderTypeSelect;
     const summary = confirmButton.parentElement;
     const paymentField = $('#paymentMethod');
+    const checkoutFeedback = $('#checkoutFeedback');
+    function setCheckoutFeedback(message, isError = false) {
+      if (!checkoutFeedback) return;
+      setText(checkoutFeedback, message);
+      checkoutFeedback.classList.toggle('text-error', isError);
+      checkoutFeedback.classList.toggle('text-on-surface-variant', !isError);
+    }
     if (paymentField) {
       const label = element('label', 'flex flex-col gap-xs font-label-md text-label-md text-on-surface-variant');
       label.appendChild(element('span', '', 'Tipo de pedido'));
@@ -400,9 +407,16 @@
         setText(amounts[3], money(subtotal + tax + service));
       }
       confirmButton.disabled = !cart.length || !paymentField?.value;
+      if (!submitting) {
+        setCheckoutFeedback(!cart.length
+          ? 'Agrega productos al carrito para continuar.'
+          : !paymentField?.value
+            ? 'Selecciona un método de pago para confirmar el pedido.'
+            : 'Listo para confirmar. El prototipo registra el método, no procesa el cobro.');
+      }
     }
     paymentField?.addEventListener('change', () => {
-      confirmButton.disabled = !safeSessionCart().length || !paymentField.value;
+      renderCart([...productMap.values()]);
     });
 
     function askDeliveryInfo() {
@@ -450,12 +464,18 @@
       if (submitting) return;
       const cart = safeSessionCart();
       if (!cart.length || !paymentField?.value) {
-        toast('Agrega productos y selecciona un método de pago.', true);
+        const message = !cart.length
+          ? 'Agrega productos al carrito para continuar.'
+          : 'Selecciona un método de pago para confirmar el pedido.';
+        setCheckoutFeedback(message, true);
+        toast(message, true);
         return;
       }
       if (!currentUser) {
         showLogin();
-        toast('Inicia sesión como cliente o cajero para registrar el pedido.', true);
+        const message = 'Inicia sesión como cliente o cajero para registrar el pedido.';
+        setCheckoutFeedback(message, true);
+        toast(message, true);
         return;
       }
       let delivery;
@@ -465,6 +485,7 @@
       }
       submitting = true;
       confirmButton.disabled = true;
+      setCheckoutFeedback('Registrando el pedido…');
       try {
         const result = await request('/orders', {
           method: 'POST',
@@ -494,7 +515,9 @@
         }
         toast(`Pedido ${result.order.code} registrado en la base de datos.`);
         renderCart([]);
+        setCheckoutFeedback(`Pedido ${result.order.code} confirmado. Revisa su estado en Pedidos.`);
       } catch (error) {
+        setCheckoutFeedback(error.message, true);
         toast(error.message, true);
       } finally {
         submitting = false;
@@ -512,7 +535,7 @@
         cart[index].quantity += 1;
       }
       else if (button.matches('[aria-label="Decrease quantity"]')) cart[index].quantity -= 1;
-      else if (button.querySelector('.material-symbols-outlined')?.textContent.trim() === 'delete') cart.splice(index, 1);
+      else if (button.dataset.cartAction === 'remove' || button.querySelector('.material-symbols-outlined')?.textContent.trim() === 'delete') cart.splice(index, 1);
       if (cart[index]?.quantity <= 0) cart.splice(index, 1);
       saveCart(cart);
       renderCart([...productMap.values()]);
@@ -724,7 +747,7 @@
   }
 
   function posPage() {
-    const search = $('input[placeholder="Buscar producto, código..."]');
+    const search = $('#posProductSearch');
     const main = search?.closest('main');
     if (!main) return;
     const productGrid = [...main.querySelectorAll('section')][0]?.querySelector('.grid');
@@ -733,21 +756,90 @@
     const template = orderList?.querySelector('.group');
     if (!productGrid || !orderList || !template) return;
     const productCards = [...productGrid.querySelectorAll('.group')];
+    const productCardTemplate = productCards[0];
     const selected = new Map();
     let productCache = [];
-    const paymentButtons = [...main.querySelectorAll('button')].filter((button) => /^(efectivo|tarjeta|app)$/i.test(button.textContent.trim()));
-    const serviceButtons = [...main.querySelectorAll('button')].filter((button) => /^(comer aquí|comer aqui|para llevar)$/i.test(button.textContent.trim()));
+    const paymentButtons = [...main.querySelectorAll('[data-payment-method]')];
+    const serviceButtons = [...main.querySelectorAll('[data-order-type]')];
+    const categoryButtons = [...main.querySelectorAll('[data-pos-category]')];
+    const catalogFeedback = $('#posCatalogFeedback', main);
+    const catalogRetry = $('#posCatalogRetry', main);
+    const emptyCatalog = element('p', 'col-span-full text-center text-tertiary p-md', 'No hay productos que coincidan con la búsqueda.');
+    emptyCatalog.hidden = true;
+    productGrid.appendChild(emptyCatalog);
+    productCards.forEach((card) => { card.hidden = true; });
     let paymentMethod = 'cash';
     let orderType = 'dine_in';
+    let activeCategory = 'all';
+    let submitting = false;
+    const submit = $('#sendOrderToKitchenButton', main);
+    const submitLabel = $('[data-submit-label]', submit || main);
+    const feedback = $('#posOrderFeedback', main);
+
+    function setPosFeedback(message, isError = false) {
+      if (!feedback) return;
+      feedback.textContent = message;
+      feedback.hidden = !message;
+      feedback.classList.toggle('text-error', isError);
+      feedback.classList.toggle('text-on-surface-variant', !isError);
+      feedback.setAttribute('role', isError ? 'alert' : 'status');
+    }
+
+    const normalizeText = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+
+    function renderCatalog() {
+      const query = normalizeText(search.value);
+      let visibleCount = 0;
+      productGrid.querySelectorAll('.group[data-product-id]').forEach((card) => {
+        const categoryMatches = activeCategory === 'all' || card.dataset.category === activeCategory;
+        const textMatches = !query || normalizeText(`${$('h3', card)?.textContent} ${card.dataset.category}`).includes(query);
+        const visible = categoryMatches && textMatches;
+        card.hidden = !visible;
+        if (visible) visibleCount += 1;
+      });
+      emptyCatalog.hidden = visibleCount > 0;
+      if (catalogFeedback) catalogFeedback.textContent = visibleCount
+        ? `${visibleCount} ${visibleCount === 1 ? 'producto en el catálogo' : 'productos en el catálogo'}`
+        : productCache.length ? 'No hay productos en esta categoría con ese texto.' : 'Cargando catálogo…';
+    }
+
+    function selectCategory(category) {
+      activeCategory = category;
+      categoryButtons.forEach((button) => {
+        const active = button.dataset.posCategory === category;
+        button.classList.toggle('bg-inverse-surface', active);
+        button.classList.toggle('text-on-primary', active);
+        button.classList.toggle('shadow-md', active);
+        button.classList.toggle('bg-surface-container-lowest', !active);
+        button.classList.toggle('text-on-surface', !active);
+        button.classList.toggle('border', !active);
+        button.classList.toggle('border-surface-variant', !active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      renderCatalog();
+    }
 
     function selectOrderType(type) {
       orderType = type;
       serviceButtons.forEach((button) => {
-        const selectedType = /para llevar/i.test(button.textContent) ? 'pickup' : 'dine_in';
-        const active = selectedType === type;
+        const active = button.dataset.orderType === type;
         button.classList.toggle('bg-surface-container-lowest', active);
         button.classList.toggle('text-on-surface', active);
         button.classList.toggle('shadow-sm', active);
+        button.classList.toggle('text-on-surface-variant', !active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    function selectPaymentMethod(method) {
+      paymentMethod = method;
+      paymentButtons.forEach((button) => {
+        const active = button.dataset.paymentMethod === method;
+        button.classList.toggle('bg-surface-container-lowest', active);
+        button.classList.toggle('bg-surface-container', !active);
+        button.classList.toggle('border-primary', active);
+        button.classList.toggle('border-transparent', !active);
+        button.classList.toggle('text-primary', active);
         button.classList.toggle('text-on-surface-variant', !active);
         button.setAttribute('aria-pressed', String(active));
       });
@@ -779,32 +871,93 @@
       }
     }
 
-    request('/products').then(({ products }) => {
-      productCache = products;
-      const byName = new Map(products.map((product) => [product.name.toLocaleLowerCase(), product]));
-      productCards.forEach((card) => {
-        const product = byName.get($('h3', card)?.textContent.trim().toLocaleLowerCase());
-        if (!product) {
-          card.style.display = 'none';
-          return;
+    async function loadCatalog() {
+      if (catalogRetry) catalogRetry.hidden = true;
+      if (catalogFeedback) catalogFeedback.textContent = 'Cargando catálogo…';
+      productCards.forEach((card) => { card.hidden = true; });
+      try {
+        const result = await request('/products');
+        productCache = Array.isArray(result.products) ? result.products : [];
+        productCards.forEach((card) => {
+          delete card.dataset.productId;
+          delete card.dataset.category;
+          card.hidden = true;
+        });
+        const cardByName = new Map(productCards.map((card) => [normalizeText($('h3', card)?.textContent), card]));
+        const iconByCategory = {
+          hamburguesas: 'lunch_dining',
+          acompanamientos: 'fastfood',
+          bebidas: 'local_cafe',
+          postres: 'cake'
+        };
+        productGrid.querySelectorAll('[data-dynamic-pos-card]').forEach((card) => card.remove());
+        for (const product of productCache) {
+          const category = normalizeText(product.category).replace(/[^a-z0-9]+/g, '');
+          let card = cardByName.get(normalizeText(product.name));
+          if (!card) {
+            card = productCardTemplate.cloneNode(true);
+            card.dataset.dynamicPosCard = 'true';
+            const media = card.querySelector('.w-full.h-32');
+            if (media) {
+              const icon = element('span', 'material-symbols-outlined text-5xl text-primary', iconByCategory[category] || 'restaurant');
+              icon.setAttribute('aria-hidden', 'true');
+              media.replaceChildren(icon);
+              media.classList.add('grid', 'place-items-center');
+            }
+            productGrid.insertBefore(card, emptyCatalog);
+          }
+          card.hidden = false;
+          card.dataset.productId = String(product.id);
+          card.dataset.category = category;
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-label', `Agregar ${product.name} al pedido`);
+          card.querySelector('.absolute.inset-0')?.remove();
+          card.querySelectorAll('.opacity-50').forEach((node) => node.classList.remove('opacity-50'));
+          setText($('h3', card), product.name);
+          setText($('p', card), money(product.priceCents));
         }
-        card.style.display = '';
-        card.dataset.productId = String(product.id);
-        setText($('p', card), money(product.priceCents));
-      });
-      selected.clear();
-      renderOrder();
-    }).catch((error) => toast(error.message, true));
+        productCards.forEach((card) => {
+          if (!card.dataset.productId) card.hidden = true;
+        });
+        selected.clear();
+        renderOrder();
+        selectCategory(activeCategory);
+        if (!productCache.length && catalogFeedback) catalogFeedback.textContent = 'El catálogo no tiene productos activos.';
+      } catch (error) {
+        if (catalogFeedback) catalogFeedback.textContent = `No se pudo cargar el catálogo: ${error.message}`;
+        if (catalogRetry) catalogRetry.hidden = false;
+        setPosFeedback(error.message, true);
+        toast(error.message, true);
+      }
+    }
+    loadCatalog();
+    catalogRetry?.addEventListener('click', loadCatalog);
+    search.addEventListener('input', renderCatalog);
+    categoryButtons.forEach((button) => button.addEventListener('click', () => selectCategory(button.dataset.posCategory)));
+    selectCategory(activeCategory);
 
     productGrid.addEventListener('click', (event) => {
       const card = event.target.closest('.group[data-product-id]');
-      if (!card) return;
+      if (!card || card.hidden) return;
       const id = Number(card.dataset.productId);
-      selected.set(id, Math.min(25, (selected.get(id) || 0) + 1));
+      const quantity = selected.get(id) || 0;
+      if (quantity >= 25) {
+        setPosFeedback('El máximo permitido por producto es 25.', true);
+        return;
+      }
+      selected.set(id, quantity + 1);
       renderOrder();
+      setPosFeedback('');
+    });
+    productGrid.addEventListener('keydown', (event) => {
+      const card = event.target.closest('.group[data-product-id]');
+      if (!card || card.hidden || !['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      card.click();
     });
     serviceButtons.forEach((button) => button.addEventListener('click', () => {
-      selectOrderType(/para llevar/i.test(button.textContent) ? 'pickup' : 'dine_in');
+      selectOrderType(button.dataset.orderType);
     }));
     selectOrderType(orderType);
     orderList.addEventListener('click', (event) => {
@@ -819,15 +972,22 @@
       renderOrder();
     });
     paymentButtons.forEach((button) => button.addEventListener('click', () => {
-      paymentMethod = /tarjeta/i.test(button.textContent) ? 'card' : /app/i.test(button.textContent) ? 'qr' : 'cash';
+      selectPaymentMethod(button.dataset.paymentMethod);
     }));
-    const submit = [...main.querySelectorAll('button')].find((button) => button.textContent.toLowerCase().includes('enviar a cocina'));
+    selectPaymentMethod(paymentMethod);
     submit?.addEventListener('click', async (event) => {
       event.preventDefault();
+      if (submitting) return;
       if (!selected.size) {
-        toast('Agrega al menos un producto al pedido.', true);
+        const message = 'Agrega al menos un producto al pedido.';
+        setPosFeedback(message, true);
+        toast(message, true);
         return;
       }
+      submitting = true;
+      submit.disabled = true;
+      if (submitLabel) submitLabel.textContent = 'Enviando…';
+      setPosFeedback('Registrando el pedido…');
       try {
         const result = await request('/orders', {
           method: 'POST',
@@ -835,9 +995,16 @@
         });
         selected.clear();
         renderOrder();
-        toast(`Pedido ${result.order.code} registrado y enviado a cocina.`);
+        const message = `Pedido ${result.order.code} registrado y enviado a cocina. Estado: pendiente de preparación.`;
+        setPosFeedback(message);
+        toast(message);
       } catch (error) {
+        setPosFeedback(error.message, true);
         toast(error.message, true);
+      } finally {
+        submitting = false;
+        submit.disabled = false;
+        if (submitLabel) submitLabel.textContent = 'Enviar a Cocina';
       }
     });
   }
@@ -1106,67 +1273,162 @@
     toast('Reporte de pedidos descargado.');
   }
 
-  async function showOrderHistory() {
-    if ($('#burgerFlowOrdersOverlay')) return;
-    const overlay = element('div');
-    overlay.id = 'burgerFlowOrdersOverlay';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:180;display:grid;place-items:center;padding:16px;background:rgba(20,20,20,.58);';
-    const panel = element('section');
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-labelledby', 'burgerFlowOrdersTitle');
-    panel.style.cssText = 'width:min(100%,720px);max-height:min(82vh,760px);overflow:auto;border-radius:16px;padding:20px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:Inter,sans-serif;';
-    const header = element('div');
-    header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;';
-    const title = element('h2', '', 'Pedidos registrados');
-    title.id = 'burgerFlowOrdersTitle';
-    title.style.cssText = 'margin:0;font:700 21px Montserrat,sans-serif;color:#1a1c1c;';
-    const close = element('button', '', 'Cerrar');
-    close.type = 'button';
-    close.style.cssText = 'padding:9px 12px;border:1px solid #ddd;border-radius:8px;background:#fff;cursor:pointer;';
-    function dismissDialog() {
-      overlay.remove();
-      document.removeEventListener('keydown', closeOnEscape);
-    }
-    function closeOnEscape(event) {
-      if (event.key === 'Escape') dismissDialog();
-    }
-    close.addEventListener('click', dismissDialog);
-    header.append(title, close);
-    const list = element('div');
-    list.setAttribute('aria-live', 'polite');
-    list.textContent = 'Cargando pedidos…';
-    panel.append(header, list);
-    overlay.appendChild(panel);
-    overlay.addEventListener('click', (event) => { if (event.target === overlay) dismissDialog(); });
-    document.addEventListener('keydown', closeOnEscape);
-    document.body.appendChild(overlay);
-    try {
-      const { orders } = await request('/orders');
+  async function getCurrentUser() {
+    if (currentUser) return currentUser;
+    const result = await request('/auth/me');
+    currentUser = result.user;
+    window.BurgerFlowUser = currentUser;
+    addLogoutControl();
+    return currentUser;
+  }
+
+  async function loadOrdersForCurrentUser() {
+    await getCurrentUser();
+    const endpointByRole = {
+      admin: '/orders',
+      cashier: '/orders',
+      customer: '/orders',
+      kitchen: '/orders/kitchen',
+      delivery: '/orders/delivery'
+    };
+    const endpoint = endpointByRole[currentUser?.role];
+    if (!endpoint) throw new Error('Tu rol no tiene acceso a la actividad de pedidos.');
+    return request(endpoint);
+  }
+
+  function ordersPage() {
+    const list = $('#ordersList');
+    const status = $('#ordersStatus');
+    const retryButton = $('#ordersRetry');
+    const searchInput = $('#ordersSearch');
+    const statusFilter = $('#ordersFilter');
+    if (!list || !status || !retryButton) return;
+
+    let orders = [];
+    const statusLabels = {
+      pending: 'Pendiente',
+      preparing: 'En preparación',
+      ready: 'Listo',
+      out_for_delivery: 'En camino',
+      delivered: 'Entregado',
+      cancelled: 'Cancelado'
+    };
+    const typeLabels = {
+      dine_in: 'Comer en el local',
+      pickup: 'Para llevar',
+      delivery: 'Delivery'
+    };
+
+    function renderOrders() {
+      const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+      const query = normalize(searchInput?.value.trim() || '');
+      const selectedStatus = statusFilter?.value || '';
+      const visibleOrders = orders.filter((order) => {
+        const searchable = normalize(`${order.code} ${order.status} ${statusLabels[order.status] || ''} ${order.type} ${typeLabels[order.type] || ''}`);
+        return (!query || searchable.includes(query)) && (!selectedStatus || order.status === selectedStatus);
+      });
       list.replaceChildren();
-      if (!orders.length) {
-        list.appendChild(element('p', 'text-tertiary', 'Todavía no hay pedidos registrados.'));
-        return;
+      if (!visibleOrders.length) {
+        list.appendChild(element('p', 'empty-state', orders.length ? 'No hay pedidos que coincidan con el filtro.' : 'Todavía no hay pedidos registrados.'));
       }
-      for (const order of orders) {
-        const row = element('article');
-        row.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid #e5e5e5;';
-        row.append(
+      for (const order of visibleOrders) {
+        const row = element('article', 'order-card');
+        const heading = element('div', 'order-heading');
+        heading.append(
           element('strong', '', `#${order.code}`),
-          element('span', '', `${order.status} · ${order.type}`),
-          element('strong', '', money(order.totalCents))
+          element('span', `status status-${order.status}`, statusLabels[order.status] || order.status)
         );
+        const meta = element('div', 'order-meta');
+        meta.appendChild(element('span', '', typeLabels[order.type] || order.type));
+        if (Array.isArray(order.items) && order.items.length) {
+          const itemCount = order.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+          meta.appendChild(element('span', '', `${itemCount} ${itemCount === 1 ? 'producto' : 'productos'}`));
+        }
+        if (Number.isFinite(order.totalCents)) meta.appendChild(element('strong', 'order-total', money(order.totalCents)));
+        if (order.createdAt) {
+          const date = new Date(order.createdAt);
+          if (!Number.isNaN(date.getTime())) {
+            meta.appendChild(element('time', '', new Intl.DateTimeFormat('es-BO', {
+              dateStyle: 'medium',
+              timeStyle: 'short'
+            }).format(date)));
+          }
+        }
+        row.append(heading, meta);
+        if (['admin', 'cashier'].includes(currentUser?.role) && ['pending', 'preparing'].includes(order.status)) {
+          const actions = element('div', 'order-actions');
+          const cancelButton = element('button', 'order-cancel', 'Cancelar pedido');
+          cancelButton.type = 'button';
+          cancelButton.dataset.orderAction = 'cancel';
+          cancelButton.dataset.orderId = String(order.id);
+          cancelButton.setAttribute('aria-label', `Cancelar pedido ${order.code}`);
+          actions.appendChild(cancelButton);
+          row.appendChild(actions);
+        }
         list.appendChild(row);
       }
-    } catch (error) {
-      list.replaceChildren(element('p', 'text-error', error.message));
+      status.textContent = `${visibleOrders.length} de ${orders.length} pedidos`;
     }
+
+    list.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-order-action="cancel"]');
+      if (!button || button.disabled) return;
+      const order = orders.find((entry) => String(entry.id) === button.dataset.orderId);
+      if (!order) return;
+      if (!window.confirm(`¿Cancelar el pedido ${order.code}? Se conservará en el historial y el inventario reservado se devolverá.`)) return;
+      button.disabled = true;
+      button.textContent = 'Cancelando…';
+      status.textContent = `Cancelando pedido ${order.code}…`;
+      try {
+        await request(`/orders/${encodeURIComponent(order.id)}/status`, {
+          method: 'PATCH',
+          body: { status: 'cancelled' }
+        });
+        toast(`Pedido ${order.code} cancelado. Se conservó en el historial.`);
+        await loadOrders();
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = 'Cancelar pedido';
+        status.textContent = `No se pudo cancelar el pedido ${order.code}.`;
+        toast(error.message, true);
+      }
+    });
+
+    async function loadOrders() {
+      retryButton.hidden = true;
+      list.replaceChildren();
+      status.textContent = 'Cargando pedidos…';
+      try {
+        const result = await loadOrdersForCurrentUser();
+        orders = Array.isArray(result.orders) ? result.orders : [];
+        renderOrders();
+      } catch (error) {
+        orders = [];
+        list.replaceChildren();
+        if (!currentUser) {
+          list.appendChild(element('p', 'empty-state', 'Inicia sesión para consultar los pedidos de tu cuenta.'));
+          const loginButton = element('button', 'order-cancel', 'Iniciar sesión');
+          loginButton.type = 'button';
+          loginButton.addEventListener('click', showLogin);
+          list.appendChild(loginButton);
+          status.textContent = 'Se requiere iniciar sesión.';
+          retryButton.hidden = true;
+        } else {
+          list.appendChild(element('p', 'empty-state error-state', error.message));
+          status.textContent = 'No se pudieron cargar los pedidos.';
+          retryButton.hidden = false;
+        }
+      }
+    }
+
+    searchInput?.addEventListener('input', renderOrders);
+    statusFilter?.addEventListener('change', renderOrders);
+    retryButton.onclick = loadOrders;
+    loadOrders();
   }
 
   function dashboardPage() {
-    const viewAllButton = $$('button').find((button) => button.dataset.action === 'Todos los pedidos');
     const exportButton = $$('button').find((button) => button.dataset.action === 'Exportar reporte');
-    viewAllButton?.addEventListener('click', () => showOrderHistory());
     exportButton?.addEventListener('click', () => exportOrdersCsv().catch((error) => toast(error.message, true)));
     request('/dashboard').then(({ metrics }) => {
       const cards = $$('.metric');
@@ -1247,16 +1509,24 @@
   }
 
   async function initialize() {
+    const path = location.pathname.toLowerCase();
     try {
-      const result = await request('/auth/me');
-      currentUser = result.user;
-      window.BurgerFlowUser = currentUser;
-      addLogoutControl();
+      await getCurrentUser();
     } catch (error) {
       toast(error.message, true);
+      if (path.endsWith('/pedidos.html')) {
+        const status = $('#ordersStatus');
+        const retryButton = $('#ordersRetry');
+        if (status) status.textContent = error.status === 401
+          ? 'Inicia sesión para consultar tus pedidos.'
+          : 'No se pudo conectar con el servidor. Revisa la conexión e inténtalo de nuevo.';
+        if (retryButton) {
+          retryButton.hidden = false;
+          retryButton.onclick = () => initialize();
+        }
+      }
       return;
     }
-    const path = location.pathname.toLowerCase();
     if (path.includes('/monitor_de_cocina_kds/')) {
       $$('main section .flex-1.min-h-0').forEach((list) => list.replaceChildren());
     }
@@ -1282,12 +1552,22 @@
     else if (path.includes('/dashboard_del_vendedor/')) {
       await requireRole(['admin']);
       dashboardPage();
+    } else if (path.endsWith('/pedidos.html')) {
+      ordersPage();
     } else if (path.endsWith('/index.html') || path === '/') {
       dashboardPage();
     }
   }
 
-  window.BurgerFlowAPI = { request, toast, money, showLogin, get user() { return currentUser; } };
+  window.BurgerFlowAPI = {
+    request,
+    toast,
+    money,
+    showLogin,
+    getCurrentUser,
+    loadOrders: loadOrdersForCurrentUser,
+    get user() { return currentUser; }
+  };
   initialize().catch((error) => {
     if (!/iniciar sesión|rol no autorizado/i.test(error.message)) toast(error.message, true);
   });
