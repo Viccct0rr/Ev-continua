@@ -152,10 +152,6 @@ function createApp({
     return next();
   }
 
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok' });
-  });
-
   const userByEmail = db.prepare(`SELECT u.id, u.name, u.email, u.password_hash, u.active, r.id AS role_id
     FROM users u JOIN roles r ON r.id = u.role_id WHERE u.email = ? COLLATE NOCASE`);
   const activeUserById = db.prepare(`SELECT id, role_id FROM users WHERE id = ? AND active = 1`);

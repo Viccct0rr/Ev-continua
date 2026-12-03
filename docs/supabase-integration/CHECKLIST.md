@@ -2,8 +2,6 @@
 
 ## Estado
 
-**Revalidación remota de solo lectura: 2026-11-23.** `npx.cmd supabase projects list` confirma `BurgerFlow` (`vwobduocgjcreulhebxb`, `sa-east-1`) en `ACTIVE_HEALTHY` y enlazado. `node scripts/supabase-cli.js migration list --remote` confirma aplicadas `20261111000100`, `20261111000200` y `20261122000100`. `node scripts/supabase-cli.js db query --remote --read-only --file supabase/verify-schema.sql` devuelve 14 tablas con RLS habilitado y 17 políticas. `node scripts/supabase-cli.js db query --remote --read-only --file supabase/test-baseline.sql` devuelve `products=11`, `inventory_items=11`, `orders=0`, `auth_users=0` y `users_by_role={}`. Estas consultas fueron de solo lectura; no cambiaron datos. El catálogo de 11 productos e inventarios está en Supabase; las cuentas y pedidos de prueba fueron limpiados, y los datos SQLite no se migraron.
-
 **Verificado el 2026-11-22.** `BurgerFlow` (`vwobduocgjcreulhebxb`, `sa-east-1`) sigue `ACTIVE_HEALTHY` y enlazado; están aplicadas `20261111000100`, `20261111000200` y `20261122000100`; hay 14 tablas con RLS y 17 políticas. `.env` contiene claves con los prefijos esperados, `SUPABASE_DB_PASSWORD` está presente, `.env` está ignorado por Git y `DATA_BACKEND=sqlite`. Solo se registraron indicadores, nunca valores de claves.
 
 La suite remota completa terminó `success=true` y `cleanup=test-records-and-auth-users-removed` antes de cargar la semilla. Usó sesiones Auth normales de admin, cajero, cocina, dos repartidores y dos clientes; probó CRUD, entradas inválidas, accesos permitidos/denegados, reasignación A→B y persistencia tras reiniciar la app. Luego, por instrucción del usuario, se cargaron 11 productos ficticios y sus 11 filas de inventario. La API pública respondió HTTP 200 y mostró los 11 productos.
@@ -55,15 +53,3 @@ Una ejecución completa previa a la semilla y una ejecución completa posterior 
 ## Siguiente acción al retomar
 
 No crear ni enlazar otro proyecto, no volver a aplicar `20261111000100`, `20261111000200` ni `20261122000100`, y no volver a cargar la semilla como parte de las pruebas. Si se retoman las verificaciones, ejecutar primero los comandos de solo lectura de proyecto, migraciones, esquema y baseline; lanzar `node scripts/supabase-remote-smoke.js --run` solo si no hay usuarios Auth, perfiles ni pedidos previos. El catálogo de 11 productos/inventarios es intencional. Si reaparece el HTTP 500 intermitente, recoger el código/etapa sanitizados del smoke para diagnosticarlo antes de cambiar el esquema. Mantener `DATA_BACKEND=sqlite` como predeterminado.
-
-## Revisión funcional de la interfaz - 2026-12-02
-
-- [x] La portada distingue los permisos por rol; cocina, caja, delivery y cliente pueden abrir su modo permitido sin entrar al dashboard de administración.
-- [x] El menú y el carrito se inicializan aunque no haya sesión previa; si falta el servidor, muestran error y reintento en lugar de datos de muestra.
-- [x] POS permite los tipos comer aquí, para llevar y delivery; delivery solicita nombre, teléfono y dirección antes de registrar.
-- [x] Reportes ya no conserva métricas, ventas, inventario ni productos ficticios después de iniciar. Incluye alta y activación de cuentas para un administrador autenticado.
-- [x] Se agregó GET /api/health para revisar si el proceso API responde. El endpoint está en código y su respuesta remota queda pendiente de despliegue.
-- [x] node --check backend/app.js, mockup/api-client.js y mockup/navigation.js pasó. npm.cmd test pasó 16/16. git diff --check no reportó errores; Git solo avisó la normalización CRLF de algunos archivos.
-- [ ] Pendiente: comprobar cada pantalla desde GitHub Pages con sesiones Auth normales y registrar pedidos en el proyecto remoto. El baseline remoto documentado del 2026-11-23 tiene auth_users=0 y users_by_role={}; no hay usuarios con los que entrar en los modos privados.
-- [ ] Pendiente: verificar Render. Las solicitudes de comprobación a la API agotaron el tiempo sin respuesta en esta sesión. render.yaml marca SUPABASE_PUBLISHABLE_KEY y SUPABASE_SECRET_KEY como sync:false, por lo que deben estar configuradas como variables protegidas en el panel de Render; el .env local no se transfiere al servicio.
-- [ ] Pendiente: provisionar el primer administrador en Supabase Authentication y public.users. Después, el admin debe crear cuentas por rol y una cuenta customer con correo cliente@burgerflow.local para que el RPC actual admita pedidos de caja. No se probó un flujo autenticado web en esta ejecución.
