@@ -47,6 +47,11 @@ npm.cmd start
 
 Con `DATA_BACKEND=sqlite` (valor predeterminado) se conserva el comportamiento previo y la inicialización de datos locales. Con `DATA_BACKEND=supabase`, la API usa Supabase Auth y PostgreSQL; el servidor local de sesiones sigue en SQLite.
 
+## Despliegue en Render y GitHub Pages
+
+GitHub Pages sirve solo los archivos estaticos; las pantallas llaman a la API desplegada en Render. El .env local no se copia a ninguno de los dos servicios. En Render, render.yaml deja SUPABASE_PUBLISHABLE_KEY y SUPABASE_SECRET_KEY como sync: false, asi que se deben configurar como variables protegidas en el servicio burgerflow-ev-continua. La publishable permite iniciar la API; la secret permite que el administrador cree cuentas desde BurgerFlow. SUPABASE_DB_PASSWORD se usa para tareas locales de la CLI y no hace falta en Render. Nunca se coloca ninguna clave en GitHub Pages.
+
+Despues del despliegue, GET /api/health confirma que el proceso API responde. Eso no sustituye el inicio de sesion ni las pruebas de pedidos; para entrar a los modos operativos se necesita el administrador inicial y luego cuentas con los roles correspondientes.
 ## Estado y verificación de migraciones
 
 Las dos migraciones originales siguen aplicadas y no se reaplicaron. La migración nueva `20261122000100_service_role_api_access.sql` también se aplicó con autorización para habilitar el acceso del rol server-only. Para comprobar historial, tablas, RLS y grants:
@@ -77,8 +82,8 @@ values (
 );
 ```
 
-3. Iniciar sesión desde BurgerFlow. Las demás cuentas se crean en la interfaz administrativa mediante `/api/users`; el backend asigna el rol y enlaza Auth con el perfil. Los usuarios SQLite existentes no se convierten automáticamente: hay que provisionar sus credenciales en Auth y restablecerlas.
-4. El flujo POS existente no envía `customerId`; para los pedidos de cajero/admin, `create_order` conserva la convención local y busca un cliente activo `cliente@burgerflow.local`. Crear esa cuenta como rol `customer` desde la administración o adaptar explícitamente el flujo de caja antes del uso real.
+3. Inicia sesion en BurgerFlow. Despues, el administrador crea y activa cuentas desde **Reportes → Configuracion**; la interfaz usa /api/users y el backend enlaza cada perfil con Supabase Auth. Las cuentas SQLite no se convierten automaticamente.
+4. Antes de registrar pedidos desde POS, crea desde **Reportes → Configuracion** una cuenta de cliente activa con el correo cliente@burgerflow.local; el RPC actual la usa para asociar los pedidos de cajero/admin.
 
 ## Semilla y evidencia de prueba remota
 

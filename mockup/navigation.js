@@ -160,7 +160,7 @@
     delivery: '../panel_de_delivery/code.html',
     reportes: '../dashboard_del_vendedor/code.html',
     reports: '../dashboard_del_vendedor/code.html',
-    settings: '../dashboard_del_vendedor/code.html',
+    settings: '../dashboard_del_vendedor/code.html#burgerFlowUsers',
     configuración: '../dashboard_del_vendedor/code.html',
     payments: '../panel_de_cajero_pos/code.html',
     receipt_long: '../pedidos.html',
@@ -192,7 +192,7 @@
         <a href="../panel_de_delivery/code.html"><span class="material-symbols-outlined">local_shipping</span>Delivery</a>
         <a href="../dashboard_del_vendedor/code.html"><span class="material-symbols-outlined">assessment</span>Reportes</a>
       </nav>
-      <a class="persistent-settings" href="../dashboard_del_vendedor/code.html"><span class="material-symbols-outlined">settings</span>Configuración</a>`;
+      <a class="persistent-settings" href="../dashboard_del_vendedor/code.html#burgerFlowUsers"><span class="material-symbols-outlined">settings</span>Configuración</a>`;
 
     const style = document.createElement('style');
     style.textContent = `
@@ -257,7 +257,7 @@
     receipt_long: '../pedidos.html', inventory_2: '../gesti_n_de_inventario/code.html',
     restaurant_menu: '../men_de_clientes/code.html', kitchen: '../monitor_de_cocina_kds/code.html',
     local_shipping: '../panel_de_delivery/code.html', assessment: '../dashboard_del_vendedor/code.html',
-    settings: '../dashboard_del_vendedor/code.html'
+    settings: '../dashboard_del_vendedor/code.html#burgerFlowUsers'
   };
 
   document.querySelectorAll('a[href="#"]').forEach((link) => {
@@ -317,6 +317,48 @@
     shell.querySelectorAll('a, button').forEach((item) => item.addEventListener('click', closeNavigation));
   }
 
+  const persistentSidebar = document.querySelector('.persistent-sidebar');
+  if (persistentSidebar && !document.querySelector('.bf-mobile-toggle')) {
+    const toggle = document.createElement('button');
+    toggle.className = 'bf-mobile-toggle';
+    toggle.type = 'button';
+    toggle.setAttribute('aria-label', 'Abrir navegaci\u00f3n');
+    toggle.setAttribute('aria-controls', 'bf-persistent-navigation');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.innerHTML = '<span class="material-symbols-outlined">menu</span>';
+    persistentSidebar.id = 'bf-persistent-navigation';
+
+    const backdrop = document.createElement('button');
+    backdrop.className = 'bf-nav-backdrop';
+    backdrop.type = 'button';
+    backdrop.setAttribute('aria-label', 'Cerrar navegaci\u00f3n');
+
+    const closeButton = document.createElement('button');
+    closeButton.className = 'bf-close-navigation';
+    closeButton.type = 'button';
+    closeButton.setAttribute('aria-label', 'Cerrar navegaci\u00f3n');
+    closeButton.innerHTML = '<span class="material-symbols-outlined">close</span>';
+    closeButton.style.cssText = 'position:absolute;top:12px;right:12px;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:8px;color:#fff;background:transparent;';
+    persistentSidebar.appendChild(closeButton);
+    document.body.append(toggle, backdrop);
+
+    const closeNavigation = () => {
+      persistentSidebar.classList.remove('bf-open');
+      backdrop.classList.remove('bf-visible');
+      toggle.setAttribute('aria-expanded', 'false');
+    };
+    toggle.addEventListener('click', () => {
+      const open = !persistentSidebar.classList.contains('bf-open');
+      persistentSidebar.classList.toggle('bf-open', open);
+      backdrop.classList.toggle('bf-visible', open);
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+    closeButton.addEventListener('click', closeNavigation);
+    backdrop.addEventListener('click', closeNavigation);
+    persistentSidebar.querySelectorAll('a, button').forEach((item) => item.addEventListener('click', closeNavigation));
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeNavigation(); });
+  }
+
   const style = document.createElement('style');
   style.textContent = `
     :root { color-scheme: light; }
@@ -361,7 +403,8 @@
     body > nav:not(.persistent-sidebar) a, body > nav:not(.persistent-sidebar) button { min-height:44px; }
     .persistent-sidebar { width:256px !important; flex:0 0 256px !important; }
     .bf-mobile-toggle, .bf-nav-backdrop, .bf-close-navigation { display:none !important; }
-    @media (max-width:760px) {
+      @media (max-width:760px) {
+      .persistent-sidebar.bf-open { transform:translateX(0); }
       body > nav:not(.persistent-sidebar) { transform:translateX(-105%); transition:transform .2s ease; }
       body > nav:not(.persistent-sidebar).bf-open { transform:translateX(0); }
       body > main { margin-left:0 !important; }
