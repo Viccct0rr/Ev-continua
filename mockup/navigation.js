@@ -15,8 +15,8 @@
     panel: '../index.html',
     ventas: '../panel_de_cajero_pos/code.html',
     sales: '../panel_de_cajero_pos/code.html',
-    pedidos: '../carrito_y_confirmaci_n/code.html',
-    orders: '../carrito_y_confirmaci_n/code.html',
+    pedidos: '../pedidos.html',
+    orders: '../pedidos.html',
     inventario: '../gesti_n_de_inventario/code.html',
     inventory: '../gesti_n_de_inventario/code.html',
     menú: '../men_de_clientes/code.html',
@@ -29,7 +29,7 @@
     settings: '../dashboard_del_vendedor/code.html',
     configuración: '../dashboard_del_vendedor/code.html',
     payments: '../panel_de_cajero_pos/code.html',
-    receipt_long: '../carrito_y_confirmaci_n/code.html',
+    receipt_long: '../pedidos.html',
     inventory_2: '../gesti_n_de_inventario/code.html',
     restaurant_menu: '../men_de_clientes/code.html',
     local_shipping: '../panel_de_delivery/code.html',
@@ -51,7 +51,7 @@
       <nav aria-label="Navegación principal">
         <a href="../index.html"><span class="material-symbols-outlined">dashboard</span>Panel principal</a>
         <a href="../panel_de_cajero_pos/code.html"><span class="material-symbols-outlined">payments</span>Ventas</a>
-        <a href="../carrito_y_confirmaci_n/code.html"><span class="material-symbols-outlined">receipt_long</span>Pedidos</a>
+        <a href="../pedidos.html"><span class="material-symbols-outlined">receipt_long</span>Pedidos</a>
         <a href="../gesti_n_de_inventario/code.html"><span class="material-symbols-outlined">inventory_2</span>Inventario</a>
         <a href="../men_de_clientes/code.html"><span class="material-symbols-outlined">restaurant_menu</span>Menú</a>
         <a href="../monitor_de_cocina_kds/code.html"><span class="material-symbols-outlined">kitchen</span>Cocina</a>
@@ -84,6 +84,7 @@
     const normalized = label.trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ');
     const actions = {
       'panel principal': routes.dashboard,
+      'todos los pedidos': routes.orders,
       'ver reporte': routes.reports,
       'reporte semanal': routes.reports,
       'ver inventario completo': routes.inventory,
@@ -97,18 +98,102 @@
     return actions[normalized] || routes[normalized];
   }
 
-  function feedback(message) {
-    let toast = document.getElementById('navigationToast');
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.id = 'navigationToast';
-      toast.setAttribute('role', 'status');
-      toast.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:100;padding:14px 18px;border-radius:9px;color:#fff;background:#2f3131;box-shadow:0 8px 24px rgba(0,0,0,.2);font:14px Inter,sans-serif;';
-      document.body.appendChild(toast);
-    }
-    toast.textContent = message;
-    clearTimeout(toast.feedbackTimer);
-    toast.feedbackTimer = setTimeout(() => toast.remove(), 2200);
+  function addNotifications(button) {
+    let panel = null;
+    let dismiss = () => {};
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-expanded', 'false');
+
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (panel) {
+        dismiss();
+        return;
+      }
+
+      const make = (tag, text) => {
+        const node = document.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        return node;
+      };
+      panel = make('section');
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-labelledby', 'burgerFlowNotificationsTitle');
+      panel.style.cssText = 'position:fixed;top:68px;right:16px;z-index:180;width:min(380px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;padding:18px;border:1px solid #e2e2e2;border-radius:12px;background:#fff;color:#1a1c1c;box-shadow:0 12px 32px rgba(0,0,0,.2);font:14px Inter,sans-serif;';
+      const header = make('div');
+      header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;';
+      const title = make('h2', 'Actividad de pedidos');
+      title.id = 'burgerFlowNotificationsTitle';
+      title.style.cssText = 'margin:0;font:700 18px Montserrat,sans-serif;';
+      const close = make('button', 'Cerrar');
+      close.type = 'button';
+      close.style.cssText = 'padding:7px 10px;border:1px solid #ddd;border-radius:7px;background:#fff;cursor:pointer;';
+      const content = make('div');
+      content.setAttribute('aria-live', 'polite');
+      const allOrders = make('a', 'Ver todos los pedidos');
+      allOrders.href = appHref(routes.orders);
+      allOrders.style.cssText = 'display:inline-block;margin-top:12px;color:#af101a;font-weight:700;text-decoration:none;';
+      header.append(title, close);
+      panel.append(header, content, allOrders);
+      document.body.appendChild(panel);
+      button.setAttribute('aria-expanded', 'true');
+
+      const onOutsideClick = (outsideEvent) => {
+        if (panel && !panel.contains(outsideEvent.target) && outsideEvent.target !== button) dismiss();
+      };
+      const onKeyDown = (keyEvent) => {
+        if (keyEvent.key === 'Escape') dismiss();
+      };
+      dismiss = () => {
+        panel?.remove();
+        panel = null;
+        button.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('click', onOutsideClick);
+        document.removeEventListener('keydown', onKeyDown);
+        button.focus();
+      };
+      close.addEventListener('click', dismiss);
+      document.addEventListener('click', onOutsideClick);
+      document.addEventListener('keydown', onKeyDown);
+
+      async function loadActivity() {
+        content.textContent = 'Cargando actividad reciente…';
+        try {
+          const result = await window.BurgerFlowAPI?.loadOrders();
+          if (!panel) return;
+          const orders = Array.isArray(result?.orders) ? result.orders.slice(0, 5) : [];
+          content.replaceChildren();
+          if (!orders.length) {
+            content.textContent = 'No hay pedidos recientes para mostrar.';
+            return;
+          }
+          const labels = {
+            pending: 'Pendiente',
+            preparing: 'En preparación',
+            ready: 'Listo',
+            out_for_delivery: 'En camino',
+            delivered: 'Entregado',
+            cancelled: 'Cancelado'
+          };
+          for (const order of orders) {
+            const row = make('article');
+            row.style.cssText = 'display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #eee;';
+            row.append(make('strong', `Pedido #${order.code}`),
+              make('span', labels[order.status] || order.status));
+            content.appendChild(row);
+          }
+        } catch (error) {
+          if (!panel) return;
+          content.replaceChildren(make('p', `No se pudieron cargar los pedidos: ${error.message}`));
+          const retry = make('button', 'Reintentar');
+          retry.type = 'button';
+          retry.addEventListener('click', loadActivity);
+          content.appendChild(retry);
+        }
+      }
+      loadActivity();
+    });
   }
 
   function setVisible(node, visible) {
@@ -118,7 +203,7 @@
   const currentPath = window.location.pathname;
   const navigationTargets = {
     dashboard: '../index.html', payments: '../panel_de_cajero_pos/code.html',
-    receipt_long: '../carrito_y_confirmaci_n/code.html', inventory_2: '../gesti_n_de_inventario/code.html',
+    receipt_long: '../pedidos.html', inventory_2: '../gesti_n_de_inventario/code.html',
     restaurant_menu: '../men_de_clientes/code.html', kitchen: '../monitor_de_cocina_kds/code.html',
     local_shipping: '../panel_de_delivery/code.html', assessment: '../dashboard_del_vendedor/code.html',
     settings: '../dashboard_del_vendedor/code.html'
@@ -288,58 +373,13 @@
 
   document.querySelectorAll('button').forEach((button) => {
     const icon = button.querySelector('.material-symbols-outlined')?.textContent.trim().toLowerCase();
-    const label = button.textContent.trim().toLowerCase();
-    if (icon === 'notifications') {
-      button.addEventListener('click', () => feedback('No tienes notificaciones nuevas'));
-    }
+    if (icon === 'notifications') addNotifications(button);
   });
 
   document.querySelectorAll('[data-age-minutes]').forEach((card) => {
     if (Number(card.dataset.ageMinutes) > 15) {
       card.classList.add('bg-error-container/30', 'border-error');
     }
-  });
-
-  const posSearch = document.querySelector('input[placeholder="Buscar producto, código..."]');
-  const posSection = posSearch?.closest('main')?.querySelector('section');
-  const posProducts = posSection ? [...posSection.querySelectorAll('.group')] : [];
-  const orderSection = posSearch?.closest('main') ? [...posSearch.closest('main').querySelectorAll('section')].find((section) => section.textContent.includes('Orden Actual')) : null;
-  posSearch?.addEventListener('input', () => {
-    const query = posSearch.value.trim().toLowerCase();
-    posProducts.forEach((product) => {
-      setVisible(product, !query || product.textContent.toLowerCase().includes(query));
-    });
-  });
-
-  posSection?.querySelectorAll('button').forEach((categoryButton) => {
-    categoryButton.addEventListener('click', () => {
-      const category = categoryButton.textContent.toLowerCase();
-      posSection.querySelectorAll('button').forEach((item) => item.classList.remove('bg-inverse-surface', 'text-on-primary'));
-      categoryButton.classList.add('bg-inverse-surface', 'text-on-primary');
-      posProducts.forEach((product) => {
-        const text = product.textContent.toLowerCase();
-        const match = category.includes('hamburg') ? /burger|chicken/.test(text) : category.includes('acompa') ? /papas|fries/.test(text) : category.includes('bebida') ? /drink|shake|coke/.test(text) : category.includes('postre') ? /postre|dessert|cake/.test(text) : true;
-        setVisible(product, match);
-      });
-    });
-  });
-
-  document.querySelectorAll('button').forEach((button) => {
-    const label = button.textContent.trim().toLowerCase();
-    if (/\b(efectivo|tarjeta|app)\b/.test(label)) {
-      button.addEventListener('click', () => {
-        button.parentElement?.querySelectorAll('button').forEach((item) => item.classList.remove('border-primary', 'text-primary'));
-        button.classList.add('border-primary', 'text-primary');
-      });
-    }
-  });
-
-  const inventorySearch = document.querySelector('input[placeholder="Buscar productos..."]');
-  inventorySearch?.addEventListener('input', () => {
-    const query = inventorySearch.value.trim().toLowerCase();
-    inventorySearch.closest('main')?.querySelectorAll('tbody tr').forEach((row) => {
-      setVisible(row, !query || row.textContent.toLowerCase().includes(query));
-    });
   });
 
 })();

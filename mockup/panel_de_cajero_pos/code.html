@@ -243,22 +243,22 @@
 <!-- Left Column: Categories & Products -->
 <section class="flex-1 min-w-0 min-h-0 flex flex-col h-full">
 <!-- Category Pills -->
-<div class="flex gap-sm mb-md overflow-x-auto pb-2 scrollbar-hide shrink-0">
-<button class="px-6 py-3 bg-inverse-surface text-on-primary rounded-full font-label-lg text-label-lg whitespace-nowrap shadow-md">
+<div class="flex gap-sm mb-md overflow-x-auto pb-2 scrollbar-hide shrink-0" id="posCategoryFilters">
+<button type="button" data-pos-category="hamburguesas" aria-pressed="false" class="px-6 py-3 bg-inverse-surface text-on-primary rounded-full font-label-lg text-label-lg whitespace-nowrap shadow-md">
                         🍔 Hamburguesas
                     </button>
-<button class="px-6 py-3 bg-surface-container-lowest text-on-surface border border-surface-variant rounded-full font-label-lg text-label-lg whitespace-nowrap hover:bg-surface-container-low transition-colors">
+<button type="button" data-pos-category="acompanamientos" aria-pressed="false" class="px-6 py-3 bg-surface-container-lowest text-on-surface border border-surface-variant rounded-full font-label-lg text-label-lg whitespace-nowrap hover:bg-surface-container-low transition-colors">
                         🍟 Acompañamientos
                     </button>
-<button class="px-6 py-3 bg-surface-container-lowest text-on-surface border border-surface-variant rounded-full font-label-lg text-label-lg whitespace-nowrap hover:bg-surface-container-low transition-colors">
+<button type="button" data-pos-category="bebidas" aria-pressed="false" class="px-6 py-3 bg-surface-container-lowest text-on-surface border border-surface-variant rounded-full font-label-lg text-label-lg whitespace-nowrap hover:bg-surface-container-low transition-colors">
                         🥤 Bebidas
                     </button>
-<button class="px-6 py-3 bg-surface-container-lowest text-on-surface border border-surface-variant rounded-full font-label-lg text-label-lg whitespace-nowrap hover:bg-surface-container-low transition-colors">
+<button type="button" data-pos-category="postres" aria-pressed="false" class="px-6 py-3 bg-surface-container-lowest text-on-surface border border-surface-variant rounded-full font-label-lg text-label-lg whitespace-nowrap hover:bg-surface-container-low transition-colors">
                         🍰 Postres
                     </button>
 </div>
 <!-- Product Grid -->
-<div class="flex-1 min-w-0 overflow-y-auto pr-2 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-md content-start">
+<div class="flex-1 min-w-0 overflow-y-auto pr-2 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-md content-start" id="posProductGrid" aria-live="polite">
 <!-- Product Card 1 -->
 <div class="bg-surface-container-lowest rounded-xl shadow-sm border-2 border-transparent hover:border-primary-fixed hover:shadow-md transition-all cursor-pointer p-sm flex flex-col group active:scale-95">
 <div class="w-full h-32 rounded-lg bg-surface-container mb-sm overflow-hidden relative">
@@ -380,15 +380,19 @@
 <div class="sticky bottom-0 p-md bg-surface-container-low border-t border-surface-variant">
 <div class="flex justify-between items-center mb-2">
 <span class="font-body-md text-body-md text-tertiary">Subtotal</span>
-<span class="font-body-md text-body-md text-on-surface">Bs 21.50</span>
+<span class="font-body-md text-body-md text-on-surface" data-pos-subtotal>Bs 0.00</span>
 </div>
 <div class="flex justify-between items-center mb-4 border-b border-surface-variant pb-4">
-<span class="font-body-md text-body-md text-tertiary">Impuestos (10%)</span>
-<span class="font-body-md text-body-md text-on-surface">Bs 2.15</span>
+<span class="font-body-md text-body-md text-tertiary">Impuestos (8%)</span>
+<span class="font-body-md text-body-md text-on-surface" data-pos-tax>Bs 0.00</span>
+</div>
+<div class="flex justify-between items-center mb-4 border-b border-surface-variant pb-4">
+<span class="font-body-md text-body-md text-tertiary">Cargo por servicio</span>
+<span class="font-body-md text-body-md text-on-surface" data-pos-service>Bs 0.00</span>
 </div>
 <div class="flex justify-between items-end mb-6">
 <span class="font-headline-md text-headline-md text-on-surface">Total</span>
-<span class="font-display-lg text-display-lg text-primary">Bs 23.65</span>
+<span class="font-display-lg text-display-lg text-primary" data-pos-total>Bs 0.00</span>
 </div>
 <!-- Payment Methods -->
 <p class="font-label-md text-label-md text-tertiary mb-2 uppercase tracking-wider">Método de Pago</p>
@@ -409,7 +413,7 @@
 <!-- Big CTA -->
 <button class="w-full h-[64px] bg-primary text-on-primary rounded-xl font-headline-md text-headline-md flex justify-center items-center gap-2 hover:bg-primary-fixed-variant active:scale-95 transition-all shadow-md">
 <span class="material-symbols-outlined text-[28px]">send</span>
-                        Enviar a Cocina
+                        <span id="posSubmitLabel">Enviar a Cocina</span>
                     </button>
 </div>
 </section>
@@ -417,6 +421,6 @@
 </main>
 
 
-<script src="../navigation.js?v=5"></script>
-<script src="../api-client.js?v=5"></script>
+<script src="../navigation.js?v=7"></script>
+<script src="../api-client.js?v=7"></script>
 </body></html>

@@ -121,7 +121,7 @@
       <nav class="nav" aria-label="Navegación principal">
         <button class="active" data-label="Panel principal" data-route="index.html"><span class="material-symbols-outlined">dashboard</span>Panel principal</button>
         <button data-label="Ventas" data-route="panel_de_cajero_pos/code.html"><span class="material-symbols-outlined">payments</span>Ventas</button>
-        <button data-label="Pedidos" data-route="carrito_y_confirmaci_n/code.html"><span class="material-symbols-outlined">receipt_long</span>Pedidos</button>
+        <button data-label="Pedidos" data-route="pedidos.html"><span class="material-symbols-outlined">receipt_long</span>Pedidos</button>
         <button data-label="Inventario" data-route="gesti_n_de_inventario/code.html"><span class="material-symbols-outlined">inventory_2</span>Inventario</button>
         <button data-label="Menú" data-route="men_de_clientes/code.html"><span class="material-symbols-outlined">restaurant_menu</span>Menú</button>
         <button data-label="Cocina" data-route="monitor_de_cocina_kds/code.html"><span class="material-symbols-outlined">kitchen</span>Cocina</button>
@@ -179,6 +179,7 @@
       searchableRows.forEach((row) => {
         const visible = !query || normalizeSearchText(row.textContent).includes(query);
         row.hidden = !visible;
+        row.style.display = visible ? '' : 'none';
         if (visible) visibleCount += 1;
       });
       searchStatus.textContent = query ? `${visibleCount} resultados visibles` : '';
@@ -186,7 +187,7 @@
     searchInput.addEventListener('input', applyDashboardSearch);
     new MutationObserver(applyDashboardSearch).observe(document.querySelector('.content'), { childList: true, subtree: true });
   </script>
-  <script src="navigation.js?v=5"></script>
-  <script src="api-client.js?v=5"></script>
+  <script src="navigation.js?v=7"></script>
+  <script src="api-client.js?v=7"></script>
 </body>
 </html>

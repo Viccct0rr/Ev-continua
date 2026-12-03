@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BurgerFlow | Pedidos</title>
+  <style>
+    :root { color-scheme:light; --red:#d32f2f; --ink:#1a1c1c; --muted:#6b6665; --line:#e2e2e2; --canvas:#f5f5f5; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--canvas); font:15px/1.5 Inter,Arial,sans-serif; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px max(20px,calc((100vw - 960px)/2)); background:#fff; border-bottom:1px solid var(--line); }
+    header a { color:var(--red); font-weight:700; text-decoration:none; }
+    header strong { color:var(--ink); font-size:18px; }
+    main { width:min(100% - 32px,960px); margin:32px auto; }
+    h1 { margin:0 0 6px; font-size:clamp(24px,4vw,32px); }
+    .intro { margin:0 0 22px; color:var(--muted); }
+    .toolbar { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+    input, select, button { min-height:42px; padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; }
+    input { flex:1 1 220px; }
+    select { flex:0 1 200px; }
+    button { cursor:pointer; }
+    button:hover { border-color:var(--red); }
+    button:disabled { cursor:wait; opacity:.65; }
+    #ordersStatus { min-height:24px; color:var(--muted); }
+    #ordersList { display:grid; gap:12px; }
+    .order-card { padding:18px; border:1px solid var(--line); border-radius:12px; background:#fff; box-shadow:0 4px 12px rgba(33,33,33,.06); }
+    .order-heading, .order-meta { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    .order-heading strong { font-size:17px; }
+    .order-meta { margin-top:10px; color:var(--muted); font-size:13px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    .status { padding:4px 10px; border-radius:999px; background:#f0eeee; font-size:12px; font-weight:700; }
+    .status-pending, .status-cancelled { color:#8f0008; background:#ffdad6; }
+    .status-preparing, .status-out_for_delivery { color:#653900; background:#ffdcbe; }
+    .status-ready, .status-delivered { color:#236c43; background:#d9f0df; }
+    .empty-state { padding:20px; border:1px dashed #bbb; border-radius:10px; color:var(--muted); background:#fff; }
+    .error-state { color:#8f0008; }
+    @media (max-width:520px) { header { padding:14px 16px; } main { margin-top:22px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="index.html"><strong>BurgerFlow</strong> · Centro de operaciones</a>
+    <a href="men_de_clientes/code.html">Ir al menú</a>
+  </header>
+  <main>
+    <h1>Pedidos</h1>
+    <p class="intro">Consulta los pedidos disponibles para tu rol.</p>
+    <div class="toolbar">
+      <label class="sr-only" for="ordersSearch">Buscar pedidos</label>
+      <input id="ordersSearch" type="search" placeholder="Buscar por código, estado o tipo">
+      <label class="sr-only" for="ordersFilter">Filtrar por estado</label>
+      <select id="ordersFilter">
+        <option value="">Todos los estados</option>
+        <option value="pending">Pendiente</option>
+        <option value="preparing">En preparación</option>
+        <option value="ready">Listo</option>
+        <option value="out_for_delivery">En camino</option>
+        <option value="delivered">Entregado</option>
+        <option value="cancelled">Cancelado</option>
+      </select>
+      <button id="ordersRetry" type="button">Actualizar pedidos</button>
+    </div>
+    <p id="ordersStatus" role="status" aria-live="polite">Cargando pedidos…</p>
+    <section id="ordersList" aria-label="Lista de pedidos" aria-live="polite"></section>
+  </main>
+  <script src="navigation.js?v=7"></script>
+  <script src="api-client.js?v=7"></script>
+</body>
+</html>

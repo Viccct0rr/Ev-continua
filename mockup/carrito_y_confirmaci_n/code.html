@@ -193,45 +193,25 @@
 </div>
 <!-- Right Column: Summary & Checkout -->
 <div class="w-full max-w-sm flex flex-col gap-base">
-<!-- Dining Options -->
-<div class="bg-surface-container-lowest rounded-lg p-sm soft-float flex flex-col gap-sm">
-<h3 class="font-label-lg text-label-lg text-on-surface border-b border-surface-variant pb-xs">Opciones de Entrega</h3>
-<div class="flex gap-sm">
-<label class="flex-1 relative cursor-pointer group">
-<input checked="" class="peer sr-only" name="dining_option" type="radio">
-<div class="p-sm border-2 border-surface-variant rounded-md text-center peer-checked:border-primary peer-checked:bg-primary-fixed-dim peer-checked:text-on-primary-fixed transition-all">
-<span class="material-symbols-outlined block mb-1">restaurant</span>
-<span class="font-label-md text-label-md">Comer aquí</span>
-</div>
-</label>
-<label class="flex-1 relative cursor-pointer group">
-<input class="peer sr-only" name="dining_option" type="radio">
-<div class="p-sm border-2 border-surface-variant rounded-md text-center peer-checked:border-primary peer-checked:bg-primary-fixed-dim peer-checked:text-on-primary-fixed transition-all">
-<span class="material-symbols-outlined block mb-1">takeout_dining</span>
-<span class="font-label-md text-label-md">Para llevar</span>
-</div>
-</label>
-</div>
-</div>
 <!-- Order Summary -->
 <div class="bg-surface-container-lowest rounded-lg p-md soft-float flex flex-col gap-sm">
 <h3 class="font-label-lg text-label-lg text-on-surface border-b border-surface-variant pb-xs mb-xs">Resumen</h3>
 <div class="flex justify-between font-body-md text-body-md text-on-surface-variant">
 <span class="">Subtotal</span>
-<span class="">Bs 19.00</span>
+<span class="" data-cart-subtotal>Bs 0.00</span>
 </div>
 <div class="flex justify-between font-body-md text-body-md text-on-surface-variant">
 <span class="">Impuestos (8%)</span>
-<span class="">Bs 1.52</span>
+<span class="" data-cart-tax>Bs 0.00</span>
 </div>
 <div class="flex justify-between font-body-md text-body-md text-on-surface-variant">
 <span class="">Cargo por Servicio</span>
-<span class="">Bs 0.50</span>
+<span class="" data-cart-service>Bs 0.00</span>
 </div>
 <div class="border-t border-surface-variant my-xs"></div>
 <div class="flex justify-between font-headline-md text-headline-md text-primary">
 <span class="">Total</span>
-<span class="">Bs 21.02</span>
+<span class="" data-cart-total>Bs 0.00</span>
 </div>
 <label class="flex flex-col gap-xs font-label-md text-label-md text-on-surface-variant">Método de pago<select id="paymentMethod" required class="w-full border-2 border-surface-variant rounded-lg p-sm bg-surface-container-lowest"><option value="">Selecciona un método</option><option value="Efectivo">Efectivo</option><option value="Tarjeta">Tarjeta</option><option value="QR">QR</option></select></label>
 <button class="mt-sm w-full bg-primary-container text-on-primary font-label-lg text-label-lg h-14 rounded-lg soft-float hover-soft-float transition-all active:scale-95 flex items-center justify-center gap-2" id="confirmOrderBtn">
@@ -277,6 +257,6 @@
             </button>
 </div>
 </div>
-<script src="../navigation.js?v=5"></script>
-<script src="../api-client.js?v=5"></script>
+<script src="../navigation.js?v=7"></script>
+<script src="../api-client.js?v=7"></script>
 </body></html>
